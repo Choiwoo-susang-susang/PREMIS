@@ -1,5 +1,11 @@
 package com.premis.domain.noi.service;
 
+/*
+ 1216_김암_임대료, 관리비, 운영비로 NOI를 계산하고 면적을 기준으로 공실률과 점유율을 산출하는 서비스 구현
+ */
+
+import com.premis.domain.noi.entity.BuildingMonthKpi;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
@@ -52,5 +58,19 @@ public class NoiService {
         return occupiedArea
                 .multiply(BigDecimal.valueOf(100))
                 .divide(totalArea, 2, RoundingMode.HALF_UP);
+    }
+
+    public BigDecimal calculateNoiChange(
+            BigDecimal currentNoi,
+            BigDecimal previousNoi
+    ) {
+        return currentNoi.subtract(previousNoi);
+    }
+
+    public boolean isComparable(
+            BuildingMonthKpi current,
+            BuildingMonthKpi previous
+    ) {
+        return current != null && previous != null && Boolean.TRUE.equals(current.getExpenseRegistered()) && Boolean.TRUE.equals(previous.getExpenseRegistered());
     }
 }
