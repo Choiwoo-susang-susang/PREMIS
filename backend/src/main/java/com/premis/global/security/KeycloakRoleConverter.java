@@ -24,9 +24,9 @@ public class KeycloakRoleConverter implements Converter<Jwt, AbstractAuthenticat
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt){
         List<SimpleGrantedAuthority> authorities = businessRoles(jwt).stream()
-                .map(role -> new SimpleGrantedAuthority("Role_" + role))
+                .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                 .toList();
-        return new JwtAuthenticationToken(jwt, authorities, jwt.getClaimAsString("perferred_username"));
+        return new JwtAuthenticationToken(jwt, authorities, jwt.getClaimAsString("preferred_username"));
     }
 
     public static List<String> businessRoles(Jwt jwt) {
