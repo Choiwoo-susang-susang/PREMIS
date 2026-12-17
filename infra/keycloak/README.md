@@ -2,7 +2,7 @@
 # 로컬 Keycloak 실행
 
 `realm-premis.json`에 로컬 개발용 realm `premis`가 들어 있다.
-역할(EXECUTIVE·PM·ACCOUNTANT·ADMIN), 클라이언트(premis-web, premis-dev-cli), 토큰 aud(premis-api), 5회 실패 잠금, 테스트 계정 6개.
+역할(EXECUTIVE·PM·ACCOUNTANT·ADMIN), 클라이언트(premis-web, premis-dev-cli), 토큰 aud(premis-api), 5회 실패 잠금, 테스트 계정 16개.
 운영 환경에서는 쓰지 않는다. premis-dev-cli와 테스트 계정은 로컬 전용이다.
 
 ## 처음 실행
@@ -26,15 +26,28 @@ docker start premis-keycloak
 
 ## 테스트 계정
 
-| 아이디 | 역할 | 용도 |
-|---|---|---|
-| e0001 | EXECUTIVE | 경영진 |
-| p0001 | PM | PM |
-| a0001 | ACCOUNTANT | 회계 |
-| s0001 | ADMIN | 시스템 관리자 |
-| n0001 | 없음 | 역할 없는 계정 (403 확인용) |
-| l0001 | PM | 5회 실패 잠금 확인용 |
+사번 규칙: 입사년도 뒤 2자리 + 그해 입사 순번 4자리 (예: 170001). 이메일은 사번@premis.example. 순번 9001 이후는 테스트 전용.
 
+| 사번 | 이름 | 역할 | 비고 |
+|---|---|---|---|
+| 120001 | 한도윤 | EXECUTIVE | 더미 |
+| 150001 | 서지안 | EXECUTIVE | 더미 |
+| 170001 | 임시우 | PM | 더미 |
+| 180001 | 윤서아 | ACCOUNTANT | 더미 |
+| 190001 | 오하린 | PM | 더미 |
+| 200001 | 문태오 | ADMIN | 더미 |
+| 210001 | 장하준 | ACCOUNTANT | 더미 |
+| 210002 | 신유찬 | PM | 더미 |
+| 230001 | 배수민 | ADMIN | 더미 |
+| 240001 | 권나은 | PM | 더미 |
+| 260001 | 김암 | EXECUTIVE | 팀원 |
+| 260002 | 김주형 | PM | 팀원 |
+| 260003 | 이관용 | ACCOUNTANT | 팀원 |
+| 260004 | 백종민 | ADMIN | 팀원 |
+| 269001 | 테스트무역할 | 없음 | 역할 없는 계정 (403 확인용) |
+| 269002 | 테스트잠금 | PM | 5회 실패 잠금 확인용 |
+
+계정 id(토큰의 sub)는 공용 DB `app.user_account.keycloak_sub`와 같다. 로그인하면 그 사람의 행과 연결된다.
 비밀번호는 모두 같고, 팀 단톡에 공지한 값을 쓴다.
 
 ## 백엔드와 같이 쓰기
