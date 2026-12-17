@@ -5,6 +5,7 @@ package com.premis.domain.noi.service;
  1217_김암_공실률은 호실 수 기준으로 변경하고 점유율은 면적 기준으로 유지
  */
 
+import com.premis.domain.noi.dto.NoiResponse;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,10 +16,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class NoiService {
+
     private final BuildingMonthKpiRepository buildingMonthKpiRepository;
 
     public BigDecimal calculateNoi(
@@ -71,7 +74,7 @@ public class NoiService {
                 .multiply(BigDecimal.valueOf(100))
                 .divide(totalArea, 2, RoundingMode.HALF_UP);
     }
-
+    // noi 계산
     public BigDecimal calculateNoiChange(
             BigDecimal currentNoi,
             BigDecimal previousNoi
@@ -79,12 +82,14 @@ public class NoiService {
         return currentNoi.subtract(previousNoi);
     }
 
+    //
     public boolean isComparable(
             BuildingMonthKpi current,
             BuildingMonthKpi previous
     ) {
         return current != null && previous != null && Boolean.TRUE.equals(current.getExpenseRegistered()) && Boolean.TRUE.equals(previous.getExpenseRegistered());
     }
+
     @Transactional(readOnly = true)
     public BuildingMonthKpi getBuildingMonthKpi(
             Long buildingId,
@@ -109,4 +114,40 @@ public class NoiService {
         return buildingMonthKpiRepository
                 .findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth);
     }
+
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> getNoiChange(
+            Long buildingId,
+            LocalDate month
+    ) {
+        // 당월 kpi 조회
+        var currentMonthKpi = getBuildingMonthKpi(buildingId, month);
+
+        // 전월 kpi 조회
+        var previousMonthKpi = buildingMonthKpiRepository.findByBuildingIdAndMonth(
+                buildingId,
+                month.minusMonths(1)
+        ).orElse(null);
+
+        // 비교가능 여부 조회
+        if (!isComparable(currentMonthKpi, previousMonthKpi)) {
+            return Optional.empty();
+        }
+
+        return Optional.of(calculateNoiChange(currentMonthKpi.getNoi(), previousMonthKpi.getNoi()));
+    }
+    @Transactional(readOnly = true)
+    public NoiResponse getNoiResponse(
+            Long buildingId,
+            LocalDate month
+    ) {
+        var kpi = getBuildingMonthKpi(buildingId, month);
+
+        var vacancyRate = calculateVacancyRate(
+                kpi.getTotalUnits(),
+                kpi.getVacantUnits()
+        );
+        return NoiResponse.from(kpi, vacancyRate);
+    }
+
 }

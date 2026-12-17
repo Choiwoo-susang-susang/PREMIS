@@ -5,10 +5,8 @@ package com.premis.domain.noi.service;
  1217_김암_호실 수 기준 공실률과 면적 기준 점유율을 구분해 검증
  */
 
-import com.premis.domain.building.entity.Building;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
-import net.bytebuddy.asm.Advice;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,8 +24,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 public class NoiServiceTest {
@@ -308,6 +305,163 @@ public class NoiServiceTest {
         // then
         assertThat(result).hasSize(1).containsExactlyElementsOf(kpis);
         verify(buildingMonthKpiRepository).findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, month, month);
+    }
+    // 전월 대비 NOI가 증가하면 양수 증감액을 반환한다.
+    @ParameterizedTest
+    @CsvSource({
+            "10000000, 8000000, 2000000",
+            "8000000, 10000000, -2000000",
+            "8000000, 8000000, 0"
+    })
+    void returnsNoiChange(
+                    BigDecimal currentNoi,
+                    BigDecimal previousNoi,
+                    BigDecimal expected
+            ) {
+        // 기존 증가 테스트 활용
+
+        var buildingId = 1L;
+        var month = LocalDate.of(2026, 3, 1);
+        var currentMonth = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(month)
+                .noi(currentNoi)
+                .expenseRegistered(true)
+                .build();
+        var previousMonth = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(month.minusMonths(1))
+                .noi(previousNoi)
+                .expenseRegistered(true)
+                .build();
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month)).thenReturn(Optional.of(currentMonth));
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month.minusMonths(1))).thenReturn(Optional.of(previousMonth));
+
+        // when
+        var result = noiService.getNoiChange(buildingId, month);
+
+        // then
+        assertThat(result).isPresent().hasValue(expected);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month.minusMonths(1));
+    }
+    // 전월 KPI가 존재하지 않으면 증감액을 반환하지 않는다.
+    @Test
+    void returnsEmptyWhenPreviousKpiDoesNotExist() {
+        var buildingId = 1L;
+        var month = LocalDate.of(2026, 3, 1);
+        var currentNoi = BigDecimal.valueOf(2_000_000);
+        var currentMonth = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(month)
+                .noi(currentNoi)
+                .expenseRegistered(true)
+                .build();
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month)).thenReturn(Optional.of(currentMonth));
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month.minusMonths(1))).thenReturn(Optional.empty());
+        // when
+        var result = noiService.getNoiChange(buildingId, month);
+
+        // then
+        assertThat(result).isEmpty();
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month.minusMonths(1));
+    }
+
+// 당월 KPI가 존재하지 않으면 예외가 발생한다.
+    @Test
+    void throwsExceptionWhenCurrentKpiDoesNotExist() {
+        var buildingId = 1L;
+        var month = LocalDate.of(2026, 3, 1);
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month)).thenReturn(Optional.empty());
+        // when
+        assertThatThrownBy(() ->
+                noiService.getNoiChange(buildingId, month))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("해당월의 KPI가 없습니다.");
+    }
+
+    // 당월 또는 전월 운영비가 미등록이면 증감액을 반환하지 않는다.
+    @ParameterizedTest
+    @CsvSource({
+            "true, false",
+            "false, true",
+            "false, false"
+    })
+    void returnsEmptyWhenExpenseIsNotRegistered(
+            boolean currentRegistered,
+            boolean previousRegistered
+    ) {
+        // given
+
+        var buildingId = 1L;
+        var month = LocalDate.of(2026, 3, 1);
+        var currentNoi = BigDecimal.valueOf(2_000_000);
+        var currentMonthKpi = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(month)
+                .noi(currentNoi)
+                .expenseRegistered(currentRegistered)
+                .build();
+
+        var previousNoi = BigDecimal.valueOf(1_000_000);
+        var previousMonthKpi = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(month.minusMonths(1))
+                .noi(previousNoi)
+                .expenseRegistered(previousRegistered)
+                .build();
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId,month)).thenReturn(Optional.of(currentMonthKpi));
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId,month.minusMonths(1))).thenReturn(Optional.of(previousMonthKpi));
+        // when
+        var result = noiService.getNoiChange(buildingId, month);
+        // then
+        assertThat(result).isEmpty();
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month.minusMonths(1));
+    }
+    // 1월 조회 시 전년도 12월의 NOI와 비교한다.
+    @Test
+    void comparesJanuaryWithPreviousDecember() {
+        // given
+        var buildingId = 1L;
+        var january = LocalDate.of(2026, 1, 1);
+        var december = LocalDate.of(2025, 12, 1);
+
+        var currentKpi = BuildingMonthKpi.builder()
+                .buildingId(buildingId)
+                .month(january)
+                .noi(BigDecimal.valueOf(10_000_000))
+                .expenseRegistered(true)
+                .build();
+        var previousKpi = BuildingMonthKpi.builder()
+                .buildingId(buildingId)
+                .month(december)
+                .noi(BigDecimal.valueOf(8_000_000))
+                .expenseRegistered(true)
+                .build();
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, january))
+                .thenReturn(Optional.of(currentKpi));
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, december))
+                .thenReturn(Optional.of(previousKpi));
+
+        // when
+        var result = noiService.getNoiChange(buildingId, january);
+
+        // then
+        assertThat(result).hasValue(BigDecimal.valueOf(2_000_000));
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, january);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, december);
     }
 
 }

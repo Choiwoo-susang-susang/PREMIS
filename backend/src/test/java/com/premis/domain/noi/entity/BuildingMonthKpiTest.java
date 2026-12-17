@@ -33,6 +33,7 @@ class BuildingMonthKpiTest {
                 .operatingExpense(expense)
                 .noi(noi)
                 .totalUnits(10)
+                .noiChange(BigDecimal.valueOf(1_500_000)) // 추가
                 .vacantUnits(2)
                 .expenseRegistered(true)
                 .comparable(false)
@@ -40,7 +41,6 @@ class BuildingMonthKpiTest {
                 .build();
 
         assertThat(kpi.getId()).isNull();
-
         assertThat(kpi.getBuildingId()).isEqualTo(1L);
         assertThat(kpi.getMonth()).isEqualTo(month);
         assertThat(kpi.getRentIncome()).isEqualByComparingTo(rent);
@@ -52,7 +52,7 @@ class BuildingMonthKpiTest {
         assertThat(kpi.getVacantUnits()).isEqualTo(2);
         assertThat(kpi.getExpenseRegistered()).isTrue();
         assertThat(kpi.getComparable()).isFalse();
-        assertThat(kpi.getNoiChange()).isNull();
+        assertThat(kpi.getNoiChange()).isEqualByComparingTo(BigDecimal.valueOf(1_500_000));
         assertThat(kpi.getBatchRunId()).isEqualTo(7L);
     }
 }
