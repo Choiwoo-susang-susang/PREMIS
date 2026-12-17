@@ -2,24 +2,42 @@ package com.premis.domain.noi.service;
 
 /*
  1216_김암_NOI 계산과 공실률·점유율의 경계값, 반올림 및 면적 검증을 확인하는 단위 테스트 구현
+ 1217_김암_호실 수 기준 공실률과 면적 기준 점유율을 구분해 검증
  */
 
+import com.premis.domain.noi.entity.BuildingMonthKpi;
+import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.Mockito;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.Period;
+import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
 
+@ExtendWith(MockitoExtension.class)
 public class NoiServiceTest {
+
+    @Mock
+    private BuildingMonthKpiRepository buildingMonthKpiRepository;
+
+    @InjectMocks
+    private NoiService noiService;
 
     // 운영비가 임대료와 관리비의 합보다 크면 월간 NOI는 음수다.
     @Test
     void returnsNegativeNoiWhenExpensesExceedIncome() {
-        NoiService noiService = new NoiService();
-
         BigDecimal rentalIncome, managementFee, operatingExpense;
         rentalIncome = BigDecimal.valueOf(100000);
         managementFee = BigDecimal.valueOf(200000);
@@ -34,7 +52,6 @@ public class NoiServiceTest {
     // 운영비가 0원이면 NOI는 임대료와 관리비의 합과 같다.
     @Test
     void returnsTotalIncomeWhenExpensesAreZero() {
-        NoiService noiService = new NoiService();
         BigDecimal rentalIncome, managementFee, operatingExpense;
         rentalIncome = BigDecimal.valueOf(100000);
         managementFee = BigDecimal.valueOf(200000);
@@ -47,7 +64,6 @@ public class NoiServiceTest {
     // 총수익과 운영비가 같으면 NOI는 0원이다.
     @Test
     void returnsZeroNoiWhenIncomeEqualsExpenses(){
-        NoiService noiService = new NoiService();
         BigDecimal rentalIncome, managementFee, operatingExpense;
         rentalIncome = BigDecimal.valueOf(100000);
         managementFee = BigDecimal.valueOf(200000);
@@ -57,92 +73,21 @@ public class NoiServiceTest {
         assertThat(result).isEqualByComparingTo("0");
     }
 
-    // 총면적 100 중 80을 점유하면 공실률은 20%다.
+    // 10실 중 빈 1실이 전체 면적의 20%를 차지해도 호실 기준 공실률은 10%다.
     @Test
-    void calculatesVacancyRate() {
-        NoiService noiService = new NoiService();
-        BigDecimal totalArea, occupiedArea;
-        totalArea = BigDecimal.valueOf(100);
-        occupiedArea = BigDecimal.valueOf(80);
-        BigDecimal result = noiService.calculateVacancyRate(totalArea, occupiedArea);
-        assertThat(result).isEqualByComparingTo("20.00");
+    void calculatesVacancyByUnitCountAndOccupancyByArea() {
+        assertThat(noiService.calculateVacancyRate(10, 1)).isEqualByComparingTo("10.00");
+        assertThat(noiService.calculateOccupancyRate(BigDecimal.valueOf(100), BigDecimal.valueOf(80)))
+                .isEqualByComparingTo("80.00");
     }
 
-    // 총면적 100 중 80을 점유하면 점유율은 80%다.
+    // 면적 기준 점유율은 소수로 입력한 면적을 그대로 사용한다.
     @Test
-    void calculatesOccupancyRate() {
-        NoiService noiService = new NoiService();
-        BigDecimal totalArea, occupiedArea;
-        totalArea = BigDecimal.valueOf(100);
-        occupiedArea = BigDecimal.valueOf(80);
-        BigDecimal result = noiService.calculateOccupancyRate(totalArea, occupiedArea);
+    void calculatesOccupancyRateForFractionalAreas() {
+        BigDecimal result = noiService.calculateOccupancyRate(
+                new BigDecimal("1500.5"), new BigDecimal("1200.4"));
+
         assertThat(result).isEqualByComparingTo("80.00");
-    }
-
-    // 총면적이 0이면 공실률 계산 시 예외가 발생한다.
-    @Test
-    void rejectsZeroTotalArea() {
-        NoiService noiService = new NoiService();
-
-        assertThatThrownBy(()-> noiService.calculateVacancyRate(BigDecimal.ZERO,BigDecimal.ZERO))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("총면적은 0보다 크고 점유면적은 0 이상이어야 합니다.");
-    }
-
-    // 전체 면적을 점유하면 공실률은 0%다.
-    @Test
-    void returnsZeroVacancyWhenFullyOccupied() {
-        NoiService noiService = new NoiService();
-        BigDecimal totalArea, occupiedArea;
-        totalArea = BigDecimal.valueOf(100);
-        occupiedArea = BigDecimal.valueOf(100);
-        BigDecimal result = noiService.calculateVacancyRate(totalArea, occupiedArea);
-        assertThat(result).isEqualByComparingTo("0.00");
-    }
-
-    // 점유면적이 0이면 공실률은 100%다.
-    @Test
-    void returnsFullVacancyWhenUnoccupied() {
-        NoiService noiService = new NoiService();
-        BigDecimal totalArea, occupiedArea;
-        totalArea = BigDecimal.valueOf(100);
-        occupiedArea = BigDecimal.valueOf(0);
-        BigDecimal result = noiService.calculateVacancyRate(totalArea, occupiedArea);
-        assertThat(result).isEqualByComparingTo("100.00");
-    }
-
-    // 공실 면적이 전체의 3분의 2이면 공실률을 66.67%로 반올림한다.
-    @Test
-    void roundsVacancyRateUp() {
-        NoiService noiService = new NoiService();
-        BigDecimal totalArea, occupiedArea;
-        totalArea = BigDecimal.valueOf(300);
-        occupiedArea = BigDecimal.valueOf(100);
-        BigDecimal result = noiService.calculateVacancyRate(totalArea, occupiedArea);
-        assertThat(result).isEqualByComparingTo("66.67");
-    }
-
-    // 공실 면적이 전체의 3분의 1이면 공실률을 33.33%로 반올림한다.
-    @Test
-    void roundsVacancyRateDown() {
-        NoiService noiService = new NoiService();
-        BigDecimal totalArea, occupiedArea;
-        totalArea = BigDecimal.valueOf(300);
-        occupiedArea = BigDecimal.valueOf(200);
-        BigDecimal result = noiService.calculateVacancyRate(totalArea, occupiedArea);
-        assertThat(result).isEqualByComparingTo("33.33");
-    }
-
-    // 반올림한 공실률과 점유율의 합이 100%인지 확인한다.
-    @Test
-    void vacancyAndOccupancyRatesSumToOneHundred() {
-        NoiService noiService = new NoiService();
-        BigDecimal totalArea, occupiedArea;
-        totalArea = BigDecimal.valueOf(300);
-        occupiedArea = BigDecimal.valueOf(200);
-        BigDecimal vacancyRate = noiService.calculateVacancyRate(totalArea,occupiedArea);
-        BigDecimal occupiedRate = noiService.calculateOccupancyRate(totalArea, occupiedArea);
-        assertThat(vacancyRate.add(occupiedRate)).isEqualByComparingTo("100");
     }
 
     // 당월 NOI에서 전월 NOI를 빼서 증가, 감소, 변동 없음, 전월 0원인 경우를 검증한다.
@@ -158,31 +103,35 @@ public class NoiServiceTest {
             BigDecimal previousNoi,
             BigDecimal expected
     ) {
-        NoiService noiService = new NoiService();
         BigDecimal result = noiService.calculateNoiChange(currentNoi, previousNoi);
         assertThat(result).isEqualByComparingTo(expected);
     }
 
-    // 정수와 소수 면적을 포함한 여러 조합에서 공실률이 예상값과 일치하는지 확인한다.
+    // 공실이 없거나 전부 비어 있는 경우와 소수점 둘째 자리 반올림을 검증한다.
     @ParameterizedTest
     @CsvSource({
-            "100, 80, 20.00",
-            "100, 100, 0.00",
-            "100, 0, 100.00",
-            "300, 100, 66.67",
-            "300, 200, 33.33",
-            "1000, 750, 25.00",
-            "250, 125, 50.00",
-            "1500.5, 1200.4, 20.00"
+            "10, 0, 0.00",
+            "10, 10, 100.00",
+            "10, 2, 20.00",
+            "3, 1, 33.33",
+            "3, 2, 66.67",
+            "32, 1, 3.13",
+            "4, 1, 25.00",
+            "2, 1, 50.00"
     })
-    void calculatesVacancyRateForVariousAreas(
-            BigDecimal totalArea,
-            BigDecimal occupiedArea,
-            BigDecimal expected
-    ) {
-        NoiService noiService = new NoiService();
-        BigDecimal vacancyRate = noiService.calculateVacancyRate(totalArea, occupiedArea);
-        assertThat(vacancyRate).isEqualByComparingTo(expected);
+    void calculatesVacancyRateByUnitCount(int totalUnits, int vacantUnits, BigDecimal expected) {
+        BigDecimal result = noiService.calculateVacancyRate(totalUnits, vacantUnits);
+
+        assertThat(result).isEqualTo(expected);
+    }
+
+    // 전체 호실 수가 양수가 아니거나 공실 수가 유효 범위를 벗어나면 예외가 발생한다.
+    @ParameterizedTest
+    @CsvSource({"0, 0", "-1, 0", "10, -1", "10, 11"})
+    void rejectsInvalidUnitCounts(int totalUnits, int vacantUnits) {
+
+        assertThatThrownBy(() -> noiService.calculateVacancyRate(totalUnits, vacantUnits))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     // 총면적이 0 이하이거나 점유면적이 음수 또는 총면적 초과일 때 예외와 메시지를 확인한다.
@@ -198,9 +147,321 @@ public class NoiServiceTest {
             BigDecimal occupiedArea,
             String expectedMessage
     ) {
-        NoiService noiService = new NoiService();
-        assertThatThrownBy(() -> noiService.calculateVacancyRate(totalArea, occupiedArea))
+        assertThatThrownBy(() -> noiService.calculateOccupancyRate(totalArea, occupiedArea))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(expectedMessage);
     }
+
+    // 운영비가 0원이어도 두 달 모두 등록했을 때만 NOI를 비교할 수 있다.
+    @ParameterizedTest
+    @CsvSource({
+            "true, true, true",
+            "false, true, false",
+            "true, false, false",
+            "false, false, false",
+            ", true, false",
+            "true, , false"
+    })
+    void comparesNoiOnlyWhenBothExpensesAreRegistered(
+            Boolean currentRegistered, Boolean previousRegistered, boolean expected
+    ) {
+        BuildingMonthKpi current = kpiWithZeroExpense(currentRegistered);
+        BuildingMonthKpi previous = kpiWithZeroExpense(previousRegistered);
+
+        assertThat(noiService.isComparable(current, previous)).isEqualTo(expected);
+    }
+
+    // 당월 또는 전월 KPI 자체가 없으면 비교할 수 없다.
+    @Test
+    void rejectsComparisonWhenMonthlyKpiIsMissing() {
+        BuildingMonthKpi registered = kpiWithZeroExpense(true);
+
+        assertThat(noiService.isComparable(null, registered)).isFalse();
+        assertThat(noiService.isComparable(registered, null)).isFalse();
+        assertThat(noiService.isComparable(null, null)).isFalse();
+    }
+
+    private BuildingMonthKpi kpiWithZeroExpense(Boolean registered) {
+        return BuildingMonthKpi.builder()
+                .operatingExpense(BigDecimal.ZERO)
+                .expenseRegistered(registered)
+                .build();
+    }
+
+    // 건물 ID와 월에 해당하는 KPI를 조회한다.
+    @Test
+    void getBuildingMonthKpiSuccessfully() {
+        // given
+        Long buildingId = 1L;
+        LocalDate month = LocalDate.of(2026, 12,1);
+
+        BuildingMonthKpi kpi = BuildingMonthKpi.builder()
+                .buildingId(buildingId)
+                .month(month)
+                .build();
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month))
+                .thenReturn(Optional.of(kpi));
+        // when
+        BuildingMonthKpi result = noiService.getBuildingMonthKpi(buildingId, month);
+        // then
+        assertThat(result).isSameAs(kpi);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
+    }
+
+    // 건물 ID와 월에 해당하는 KPI가 없으면 예외를 발생시킨다.
+    @Test
+    void getBuildingMonthKpiFailed() {
+        // given
+        Long buildingId = 2L;
+        LocalDate month = LocalDate.of(2025, 12, 3);
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month))
+                .thenReturn(Optional.empty());
+
+        // when
+        assertThatThrownBy(() -> noiService.getBuildingMonthKpi(buildingId, month))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("해당월의 KPI가 없습니다.");
+
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
+    }
+    // 기간별 조회 성공
+    @Test
+    void getBuildingMonthKpisSuccessfully() {
+        // given
+        Long buildingId = 1L;
+        LocalDate startMonth = LocalDate.of(2026, 9, 1);
+        LocalDate endMonth = LocalDate.of(2026, 12, 1);
+        List<BuildingMonthKpi> kpis = startMonth
+                .datesUntil(endMonth.plusMonths(1), Period.ofMonths(1))
+                .map(month -> createKpi(buildingId, month))
+                .toList();
+
+        Mockito.when(buildingMonthKpiRepository.findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(
+                buildingId,
+                startMonth,
+                endMonth
+        )).thenReturn(kpis);
+
+        // when
+        var result = noiService.getBuildingMonthKpis(buildingId, startMonth, endMonth);
+        // then
+        assertThat(result).containsExactlyElementsOf(kpis);
+
+    }
+
+    private BuildingMonthKpi createKpi(
+            Long buildingId,
+            LocalDate month
+    ){
+        return BuildingMonthKpi.builder()
+                .buildingId(buildingId)
+                .month(month)
+                .build();
+    }
+
+    // 데이터가 없으면 빈리스트
+
+    @Test
+    void returnsEmptyListWhenNoKpisExist() {
+        // given
+        var buildingId = 1L;
+        var startMonth = LocalDate.of(2026,1,1);
+        var endMonth = LocalDate.of(2026, 3, 1);
+        Mockito.when(buildingMonthKpiRepository
+                .findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth))
+                .thenReturn(List.of());
+
+        var result = noiService.getBuildingMonthKpis(buildingId, startMonth, endMonth);
+
+        assertThat(result).isEmpty();
+        verify(buildingMonthKpiRepository).findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth);
+    }
+    // 시작 월이 종료 월보다 늦으면 예외가 발생하고 DB를 조회하지 않는다.
+    @Test
+    void throwsExceptionWhenStartMonthIsAfterEndMonth() {
+        // given
+        var buildingId = 1L;
+        var startMonth = LocalDate.of(2026,3,1);
+        var endMonth = LocalDate.of(2026, 1, 1);
+
+        assertThatThrownBy(()-> noiService.getBuildingMonthKpis(buildingId, startMonth, endMonth))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("시작 월은 종료 월보다 늦을 수 없습니다.");
+        verifyNoInteractions(buildingMonthKpiRepository);
+
+    }
+    @Test
+    void allowsSameStartAndEndMonth() {
+        // given
+        var buildingId = 1L;
+        var month = LocalDate.of(2026, 3, 1);
+        var kpis = List.of(createKpi(buildingId, month));
+
+        Mockito.when(buildingMonthKpiRepository.findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, month, month)).thenReturn(kpis);
+        // when
+        var result = noiService.getBuildingMonthKpis(buildingId,month,month);
+        // then
+        assertThat(result).hasSize(1).containsExactlyElementsOf(kpis);
+        verify(buildingMonthKpiRepository).findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, month, month);
+    }
+    // 전월 대비 NOI가 증가하면 양수 증감액을 반환한다.
+    @ParameterizedTest
+    @CsvSource({
+            "10000000, 8000000, 2000000",
+            "8000000, 10000000, -2000000",
+            "8000000, 8000000, 0"
+    })
+    void returnsNoiChange(
+                    BigDecimal currentNoi,
+                    BigDecimal previousNoi,
+                    BigDecimal expected
+            ) {
+        // 기존 증가 테스트 활용
+
+        var buildingId = 1L;
+        var month = LocalDate.of(2026, 3, 1);
+        var currentMonth = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(month)
+                .noi(currentNoi)
+                .expenseRegistered(true)
+                .build();
+        var previousMonth = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(month.minusMonths(1))
+                .noi(previousNoi)
+                .expenseRegistered(true)
+                .build();
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month)).thenReturn(Optional.of(currentMonth));
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month.minusMonths(1))).thenReturn(Optional.of(previousMonth));
+
+        // when
+        var result = noiService.getNoiChange(buildingId, month);
+
+        // then
+        assertThat(result).isPresent().hasValue(expected);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month.minusMonths(1));
+    }
+    // 전월 KPI가 존재하지 않으면 증감액을 반환하지 않는다.
+    @Test
+    void returnsEmptyWhenPreviousKpiDoesNotExist() {
+        var buildingId = 1L;
+        var month = LocalDate.of(2026, 3, 1);
+        var currentNoi = BigDecimal.valueOf(2_000_000);
+        var currentMonth = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(month)
+                .noi(currentNoi)
+                .expenseRegistered(true)
+                .build();
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month)).thenReturn(Optional.of(currentMonth));
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month.minusMonths(1))).thenReturn(Optional.empty());
+        // when
+        var result = noiService.getNoiChange(buildingId, month);
+
+        // then
+        assertThat(result).isEmpty();
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month.minusMonths(1));
+    }
+
+// 당월 KPI가 존재하지 않으면 예외가 발생한다.
+    @Test
+    void throwsExceptionWhenCurrentKpiDoesNotExist() {
+        var buildingId = 1L;
+        var month = LocalDate.of(2026, 3, 1);
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month)).thenReturn(Optional.empty());
+        // when
+        assertThatThrownBy(() ->
+                noiService.getNoiChange(buildingId, month))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("해당월의 KPI가 없습니다.");
+    }
+
+    // 당월 또는 전월 운영비가 미등록이면 증감액을 반환하지 않는다.
+    @ParameterizedTest
+    @CsvSource({
+            "true, false",
+            "false, true",
+            "false, false"
+    })
+    void returnsEmptyWhenExpenseIsNotRegistered(
+            boolean currentRegistered,
+            boolean previousRegistered
+    ) {
+        // given
+
+        var buildingId = 1L;
+        var month = LocalDate.of(2026, 3, 1);
+        var currentNoi = BigDecimal.valueOf(2_000_000);
+        var currentMonthKpi = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(month)
+                .noi(currentNoi)
+                .expenseRegistered(currentRegistered)
+                .build();
+
+        var previousNoi = BigDecimal.valueOf(1_000_000);
+        var previousMonthKpi = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(month.minusMonths(1))
+                .noi(previousNoi)
+                .expenseRegistered(previousRegistered)
+                .build();
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId,month)).thenReturn(Optional.of(currentMonthKpi));
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId,month.minusMonths(1))).thenReturn(Optional.of(previousMonthKpi));
+        // when
+        var result = noiService.getNoiChange(buildingId, month);
+        // then
+        assertThat(result).isEmpty();
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month.minusMonths(1));
+    }
+    // 1월 조회 시 전년도 12월의 NOI와 비교한다.
+    @Test
+    void comparesJanuaryWithPreviousDecember() {
+        // given
+        var buildingId = 1L;
+        var january = LocalDate.of(2026, 1, 1);
+        var december = LocalDate.of(2025, 12, 1);
+
+        var currentKpi = BuildingMonthKpi.builder()
+                .buildingId(buildingId)
+                .month(january)
+                .noi(BigDecimal.valueOf(10_000_000))
+                .expenseRegistered(true)
+                .build();
+        var previousKpi = BuildingMonthKpi.builder()
+                .buildingId(buildingId)
+                .month(december)
+                .noi(BigDecimal.valueOf(8_000_000))
+                .expenseRegistered(true)
+                .build();
+
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, january))
+                .thenReturn(Optional.of(currentKpi));
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, december))
+                .thenReturn(Optional.of(previousKpi));
+
+        // when
+        var result = noiService.getNoiChange(buildingId, january);
+
+        // then
+        assertThat(result).hasValue(BigDecimal.valueOf(2_000_000));
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, january);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, december);
+    }
+
 }

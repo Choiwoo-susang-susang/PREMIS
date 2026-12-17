@@ -6,6 +6,7 @@ package com.premis.domain.noi.entity;
 
 import com.premis.domain.noi.service.NoiService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -21,7 +22,7 @@ class BuildingMonthKpiTest {
         BigDecimal rent = BigDecimal.valueOf(10_000_000);
         BigDecimal fee = BigDecimal.valueOf(2_000_000);
         BigDecimal expense = BigDecimal.valueOf(3_000_000);
-        BigDecimal noi = new NoiService().calculateNoi(rent, fee, expense);
+        BigDecimal noi = BigDecimal.valueOf(9_000_000); // NOI = 임대료 + 관리비 - 운영비
 
         BuildingMonthKpi kpi = BuildingMonthKpi.builder()
                 .buildingId(1L)
@@ -32,6 +33,7 @@ class BuildingMonthKpiTest {
                 .operatingExpense(expense)
                 .noi(noi)
                 .totalUnits(10)
+                .noiChange(BigDecimal.valueOf(1_500_000)) // 추가
                 .vacantUnits(2)
                 .expenseRegistered(true)
                 .comparable(false)
@@ -39,7 +41,6 @@ class BuildingMonthKpiTest {
                 .build();
 
         assertThat(kpi.getId()).isNull();
-
         assertThat(kpi.getBuildingId()).isEqualTo(1L);
         assertThat(kpi.getMonth()).isEqualTo(month);
         assertThat(kpi.getRentIncome()).isEqualByComparingTo(rent);
@@ -51,7 +52,7 @@ class BuildingMonthKpiTest {
         assertThat(kpi.getVacantUnits()).isEqualTo(2);
         assertThat(kpi.getExpenseRegistered()).isTrue();
         assertThat(kpi.getComparable()).isFalse();
-        assertThat(kpi.getNoiChange()).isNull();
+        assertThat(kpi.getNoiChange()).isEqualByComparingTo(BigDecimal.valueOf(1_500_000));
         assertThat(kpi.getBatchRunId()).isEqualTo(7L);
     }
 }
