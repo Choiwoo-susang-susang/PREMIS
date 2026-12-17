@@ -2,14 +2,25 @@ package com.premis.domain.noi.service;
 
 /*
  1216_김암_임대료, 관리비, 운영비로 NOI를 계산하고 면적을 기준으로 공실률과 점유율을 산출하는 서비스 구현
+ 1217_김암_공실률은 호실 수 기준으로 변경하고 점유율은 면적 기준으로 유지
  */
 
 import com.premis.domain.noi.entity.BuildingMonthKpi;
+import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
+import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.List;
 
+@Service
+@RequiredArgsConstructor
 public class NoiService {
+    private final BuildingMonthKpiRepository buildingMonthKpiRepository;
+
     public BigDecimal calculateNoi(
             BigDecimal rentalIncome,
             BigDecimal managementFee,
@@ -38,16 +49,17 @@ public class NoiService {
         }
     }
 
-    public BigDecimal calculateVacancyRate(
-            BigDecimal totalArea,
-            BigDecimal occupiedArea
-    ){
-        validateArea(totalArea, occupiedArea);
+    public BigDecimal calculateVacancyRate(int totalUnits, int vacantUnits) {
+        if (totalUnits <= 0) {
+            throw new IllegalArgumentException("전체 호실 수는 0보다 커야 합니다.");
+        }
+        if (vacantUnits < 0 || vacantUnits > totalUnits) {
+            throw new IllegalArgumentException("공실 수는 0 이상 전체 호실 수 이하여야 합니다.");
+        }
 
-        return totalArea
-                .subtract(occupiedArea)
+        return BigDecimal.valueOf(vacantUnits)
                 .multiply(BigDecimal.valueOf(100))
-                .divide(totalArea, 2, RoundingMode.HALF_UP);
+                .divide(BigDecimal.valueOf(totalUnits), 2, RoundingMode.HALF_UP);
     }
 
     public BigDecimal calculateOccupancyRate(
@@ -72,5 +84,29 @@ public class NoiService {
             BuildingMonthKpi previous
     ) {
         return current != null && previous != null && Boolean.TRUE.equals(current.getExpenseRegistered()) && Boolean.TRUE.equals(previous.getExpenseRegistered());
+    }
+    @Transactional(readOnly = true)
+    public BuildingMonthKpi getBuildingMonthKpi(
+            Long buildingId,
+            LocalDate month
+    ) {
+        return buildingMonthKpiRepository
+                .findByBuildingIdAndMonth(buildingId, month)
+                .orElseThrow(()-> new IllegalArgumentException(
+                "해당월의 KPI가 없습니다."
+        ));
+    }
+
+    @Transactional(readOnly = true)
+    public List<BuildingMonthKpi> getBuildingMonthKpis(
+            Long buildingId,
+            LocalDate startMonth,
+            LocalDate endMonth
+    ) {
+        if (startMonth.isAfter(endMonth)){
+            throw new IllegalArgumentException("시작 월은 종료 월보다 늦을 수 없습니다.");
+        }
+        return buildingMonthKpiRepository
+                .findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth);
     }
 }

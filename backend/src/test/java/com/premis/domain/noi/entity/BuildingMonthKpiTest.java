@@ -6,6 +6,7 @@ package com.premis.domain.noi.entity;
 
 import com.premis.domain.noi.service.NoiService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -21,7 +22,7 @@ class BuildingMonthKpiTest {
         BigDecimal rent = BigDecimal.valueOf(10_000_000);
         BigDecimal fee = BigDecimal.valueOf(2_000_000);
         BigDecimal expense = BigDecimal.valueOf(3_000_000);
-        BigDecimal noi = new NoiService().calculateNoi(rent, fee, expense);
+        BigDecimal noi = BigDecimal.valueOf(9_000_000); // NOI = 임대료 + 관리비 - 운영비
 
         BuildingMonthKpi kpi = BuildingMonthKpi.builder()
                 .buildingId(1L)
