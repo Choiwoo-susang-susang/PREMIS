@@ -2696,31 +2696,13 @@
   },
   "users": [
     {
-      "username": "a0001",
+      "id": "a7e55b10-da58-5405-904a-960936ed8c65",
+      "username": "120001",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "회계",
-      "lastName": "테스트",
-      "email": "a0001@premis.test",
-      "credentials": [
-        {
-          "type": "password",
-          "value": "0000",
-          "temporary": false
-        }
-      ],
-      "realmRoles": [
-        "default-roles-premis",
-        "ACCOUNTANT"
-      ]
-    },
-    {
-      "username": "e0001",
-      "enabled": true,
-      "emailVerified": true,
-      "firstName": "경영",
-      "lastName": "테스트",
-      "email": "e0001@premis.test",
+      "firstName": "도윤",
+      "lastName": "한",
+      "email": "120001@premis.example",
       "credentials": [
         {
           "type": "password",
@@ -2734,12 +2716,33 @@
       ]
     },
     {
-      "username": "l0001",
+      "id": "6eb2b095-6025-520b-a6c8-976d6d3dbdc9",
+      "username": "150001",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "잠금",
-      "lastName": "테스트",
-      "email": "l0001@premis.test",
+      "firstName": "지안",
+      "lastName": "서",
+      "email": "150001@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "EXECUTIVE",
+        "default-roles-premis"
+      ]
+    },
+    {
+      "id": "c730c810-f864-5660-9b63-eb8b5ca3e772",
+      "username": "170001",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "시우",
+      "lastName": "임",
+      "email": "170001@premis.example",
       "credentials": [
         {
           "type": "password",
@@ -2753,12 +2756,233 @@
       ]
     },
     {
-      "username": "n0001",
+      "id": "9a79ff23-f423-5571-9fe0-7ef259b3126a",
+      "username": "180001",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "서아",
+      "lastName": "윤",
+      "email": "180001@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-premis",
+        "ACCOUNTANT"
+      ]
+    },
+    {
+      "id": "3fc4ab4a-79e9-5d26-bcae-bdd03a2576a6",
+      "username": "190001",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "하린",
+      "lastName": "오",
+      "email": "190001@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-premis",
+        "PM"
+      ]
+    },
+    {
+      "id": "25bcf32c-98a7-5d36-8243-91eb4cf4fb6b",
+      "username": "200001",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "태오",
+      "lastName": "문",
+      "email": "200001@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-premis",
+        "ADMIN"
+      ]
+    },
+    {
+      "id": "86c51359-f1fc-595f-b78e-604e3d1cbeaf",
+      "username": "210001",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "하준",
+      "lastName": "장",
+      "email": "210001@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-premis",
+        "ACCOUNTANT"
+      ]
+    },
+    {
+      "id": "6a68f9f2-1eee-54d8-bb2b-b8b416c5299d",
+      "username": "210002",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "유찬",
+      "lastName": "신",
+      "email": "210002@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-premis",
+        "PM"
+      ]
+    },
+    {
+      "id": "29c540b6-53d9-58d6-a528-3e87720ef54c",
+      "username": "230001",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "수민",
+      "lastName": "배",
+      "email": "230001@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-premis",
+        "ADMIN"
+      ]
+    },
+    {
+      "id": "b06ce089-86d3-512a-9cc2-9ec867543481",
+      "username": "240001",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "나은",
+      "lastName": "권",
+      "email": "240001@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-premis",
+        "PM"
+      ]
+    },
+    {
+      "id": "aae1616d-5ebf-4c3d-8650-661e927d9254",
+      "username": "260001",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "암",
+      "lastName": "김",
+      "email": "260001@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "EXECUTIVE",
+        "default-roles-premis"
+      ]
+    },
+    {
+      "id": "a0da2e5b-95b0-4f99-b0f0-ac8c1a021fd2",
+      "username": "260002",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "주형",
+      "lastName": "김",
+      "email": "260002@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-premis",
+        "PM"
+      ]
+    },
+    {
+      "id": "cd8ae74e-9dd3-40b4-94f9-ca7dac713bea",
+      "username": "260003",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "관용",
+      "lastName": "이",
+      "email": "260003@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-premis",
+        "ACCOUNTANT"
+      ]
+    },
+    {
+      "id": "79eeb9dd-8f00-4414-b6e4-2836ed9f60f1",
+      "username": "260004",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "종민",
+      "lastName": "백",
+      "email": "260004@premis.example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0000",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-premis",
+        "ADMIN"
+      ]
+    },
+    {
+      "id": "ab986606-49c5-44e5-b8c8-235cf7ef0d48",
+      "username": "269001",
       "enabled": true,
       "emailVerified": true,
       "firstName": "무역할",
       "lastName": "테스트",
-      "email": "n0001@premis.test",
+      "email": "269001@premis.example",
       "credentials": [
         {
           "type": "password",
@@ -2771,12 +2995,13 @@
       ]
     },
     {
-      "username": "p0001",
+      "id": "6ae29401-a391-42ed-8a94-372b01f62764",
+      "username": "269002",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "피엠",
+      "firstName": "잠금",
       "lastName": "테스트",
-      "email": "p0001@premis.test",
+      "email": "269002@premis.example",
       "credentials": [
         {
           "type": "password",
@@ -2787,25 +3012,6 @@
       "realmRoles": [
         "default-roles-premis",
         "PM"
-      ]
-    },
-    {
-      "username": "s0001",
-      "enabled": true,
-      "emailVerified": true,
-      "firstName": "관리",
-      "lastName": "테스트",
-      "email": "s0001@premis.test",
-      "credentials": [
-        {
-          "type": "password",
-          "value": "0000",
-          "temporary": false
-        }
-      ],
-      "realmRoles": [
-        "default-roles-premis",
-        "ADMIN"
       ]
     }
   ]
