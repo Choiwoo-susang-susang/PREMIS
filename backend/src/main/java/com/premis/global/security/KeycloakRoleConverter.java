@@ -2,14 +2,13 @@ package com.premis.global.security;
 
 /*
  * 1216_백종민_Spring에게 Keycloak 토큰에셔 역할의 위치를 알려주는 클래스 생성
- *
+ * 1220_이관용_ApiPermissions를 통하여 권한에 따른 접근을 제한하라도록 수성
  */
 
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
@@ -19,26 +18,29 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 
 public class KeycloakRoleConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
-    public static final Set<String> BUSINESS_ROLES = Set.of("EXECUTIVE", "PM", "ACCOUNTANT", "ADMIN");
+    //public static final Set<String> BUSINESS_ROLES = Set.of("EXECUTIVE", "PM", "ACCOUNTANT", "ADMIN");
+    //Role Enum 클래스가 대신 함
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt){
         List<SimpleGrantedAuthority> authorities = businessRoles(jwt).stream()
-                .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+                .map(role -> Role.valueOf(role).authority())
                 .toList();
         return new JwtAuthenticationToken(jwt, authorities, jwt.getClaimAsString("preferred_username"));
     }
 
     public static List<String> businessRoles(Jwt jwt) {
-        Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
-        if(realmAccess == null || !(realmAccess.get("roles") instanceof Collection<?> roles)){
+        if (!(jwt.getClaim("realm_access") instanceof Map<?, ?> realmAccess)
+                || !(realmAccess.get("roles") instanceof Collection<?> roles)) {
             return List.of();
         }
 
+
         return roles.stream()
                 .map(String::valueOf)
-                .filter(BUSINESS_ROLES::contains)
+                .filter(Role::isPremisRole)
                 .sorted()
+                .distinct()
                 .toList();
     }
 }
