@@ -54,3 +54,10 @@ export const businessMenus = [
   },
   { label: '알림', path: '/notifications' },
 ]
+
+export const adminMenus = [
+  { label: '관리자 홈', path: '/admin' },
+  { label: '사용자·계정', path: '/admin/users' },
+  { label: '배치 실행', path: '/admin/batches' },
+  migrationMenu,
+]

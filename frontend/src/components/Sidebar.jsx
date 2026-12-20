@@ -5,6 +5,8 @@
 
 import { Link } from 'react-router-dom'
 import { adminMenus, businessMenus } from '../constants/menu'
+import { businessRoles } from '../constants/permissions'
+
 
 
 function MenuList({ menus }) {
@@ -33,7 +35,7 @@ export default function Sidebar({ role }) {
 
   if (role === 'ADMIN') {
     menus = adminMenus
-  } else if (['PM', 'EXECUTIVE', 'ACCOUNTANT'].includes(role)) {
+  } else if (businessRoles.includes(role)) {
     menus = businessMenus
   } else {
     return null
