@@ -4,7 +4,11 @@
 
 import { useState } from 'react'
 import { useAuth } from '../../../hooks/useAuth'
-import {canRegisterBuilding,checkPermission} from '../../../constants/permissions'
+import {
+  canManageBuilding,
+  checkPermission
+} from '../../../constants/permissions'
+
 
 
 export default function BuildingListPage() {
@@ -12,7 +16,7 @@ export default function BuildingListPage() {
   const [message, setMessage] = useState('')
 
   function handleRegister() {
-    const allowed = canRegisterBuilding(user.role)
+    const allowed = canManageBuilding(user.role)
 
     if (!checkPermission(allowed, setMessage)) {
       return
