@@ -15,3 +15,18 @@ export const allRoles = [
   'ADMIN'
 ]
 
+export const accessDeniedMessage = '권한이 없어요'
+
+export function canRegisterBuilding(role) {
+  return role === 'PM'
+}
+
+
+export function checkPermission(allowed, setMessage) {
+  if (allowed === true) {
+    return true
+  }
+
+  setMessage(accessDeniedMessage)
+  return false
+}

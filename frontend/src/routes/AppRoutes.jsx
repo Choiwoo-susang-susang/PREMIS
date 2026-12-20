@@ -10,6 +10,8 @@ import ProtectedRoute from './ProtectedRoute'
 import HomePage from '../features/home/pages/HomePage'
 import { useAuth } from '../hooks/useAuth'
 import { allRoles, businessRoles } from '../constants/permissions'
+import BuildingListPage from '../features/building/pages/BuildingListPage'
+
 
 
 function StartPage() {
@@ -45,7 +47,7 @@ export default function AppRoutes() {
           </ProtectedRoute>
         }
       >
-        <Route path="/buildings" element={<h2>건물·호실</h2>} />
+        <Route path="/buildings" element={<BuildingListPage />} />
         <Route path="/tenants" element={<h2>임차인</h2>} />
         <Route path="/contracts" element={<h2>계약</h2>} />
         <Route path="/approvals" element={<h2>결재함</h2>} />
