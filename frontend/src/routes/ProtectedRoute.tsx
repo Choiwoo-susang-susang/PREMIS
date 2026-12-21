@@ -15,13 +15,14 @@ interface ProtectedRouteProps {
 }
 
 export default function ProtectedRoute({ roles, children }: ProtectedRouteProps) {
-  const { status, user } = useAuth()
+  const { status, user, logout } = useAuth()
 
   const denied = status === 'forbidden' || (roles && !roles.includes(user.role))
   if (denied) {
     return (
       <div>
         <p>접근 권한이 없습니다. 업무 역할이 지정된 계정만 사용할 수 있습니다. 시스템 관리자에게 문의하세요.</p>
+        <button onClick={logout}>로그아웃</button> {}
       </div>
     )
   }
