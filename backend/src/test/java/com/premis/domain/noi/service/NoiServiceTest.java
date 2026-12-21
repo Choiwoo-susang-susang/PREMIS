@@ -5,6 +5,7 @@ package com.premis.domain.noi.service;
  1217_김암_호실 수 기준 공실률과 면적 기준 점유율을 구분해 검증
  */
 
+import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,8 @@ public class NoiServiceTest {
         var date = month.atDay(1);
         var kpi = BuildingMonthKpi.builder()
                 .buildingId(1L).month(date).totalUnits(10).vacantUnits(2)
-                .noi(noi).landlordPayment(payment).expenseRegistered(registered)
+                .noi(noi).masterLeaseRegistered(payment != null)
+                .leasePayment(payment).expenseRegistered(registered)
                 .build();
         when(buildingMonthKpiRepository.findByBuildingIdAndMonth(1L, date))
                 .thenReturn(Optional.of(kpi));
@@ -62,7 +64,7 @@ public class NoiServiceTest {
 
         var response = noiService.getNoiResponse(1L, date);
         assertThat(response.noi()).isEqualTo(noi);
-        assertThat(response.landlordPayment()).isEqualTo(payment);
+        assertThat(response.leasePayment()).isEqualTo(payment);
         assertThat(response.subleaseProfit()).isEqualTo(expected);
         assertThat(response.vacancyRate()).isEqualByComparingTo("20");
         assertThat(noiService.getKpis(1L, month, month)).containsExactly(response);
@@ -626,5 +628,39 @@ public class NoiServiceTest {
         assertThat(result).extracting(kpi -> kpi.buildingId()).containsExactlyInAnyOrder(1L, 2L);
         assertThat(result).allSatisfy(kpi -> assertThat(kpi.month()).isEqualTo(firstDay));
         verify(buildingMonthKpiRepository).findAllByMonthBetweenOrderByMonthAsc(firstDay, firstDay);
+    }
+
+    // 기타수입을 포함한 월별 KPI를 생성하고, 전월 비교와 저장은 수행하지 않는다.
+    @Test
+    void createsMonthlyKpiFromInput() {
+        // given
+        var input = new MonthlyKpiInput(
+                1L, LocalDate.of(2026, 1, 1),
+                BigDecimal.valueOf(10_000_000), BigDecimal.valueOf(2_000_000),
+                BigDecimal.valueOf(500_000), BigDecimal.valueOf(3_000_000),
+                10, 2, true, BigDecimal.valueOf(7_000_000), true
+        );
+
+        // when
+        var result = noiService.createMonthlyKpi(input);
+
+        // then
+        assertThat(result.getBuildingId()).isEqualTo(input.buildingId());
+        assertThat(result.getMonth()).isEqualTo(input.month());
+        assertThat(result.getRentIncome()).isEqualByComparingTo(input.rentIncome());
+        assertThat(result.getMgmtIncome()).isEqualByComparingTo(input.mgmtIncome());
+        assertThat(result.getOtherIncome()).isEqualByComparingTo(input.otherIncome());
+        assertThat(result.getOperatingExpense()).isEqualByComparingTo(input.operatingExpense());
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        assertThat(result.getLeasePayment()).isEqualByComparingTo(input.leasePayment());
+        assertThat(result.getSubleaseProfit()).isEqualByComparingTo("2500000");
+        assertThat(result.getTotalUnits()).isEqualTo(10);
+        assertThat(result.getVacantUnits()).isEqualTo(2);
+        assertThat(result.getExpenseRegistered()).isTrue();
+        assertThat(result.getMasterLeaseRegistered()).isTrue();
+        assertThat(result.getComparable()).isFalse();
+        assertThat(result.getNoiChange()).isNull();
+        assertThat(result.getId()).isNull();
+        verifyNoInteractions(buildingMonthKpiRepository);
     }
 }

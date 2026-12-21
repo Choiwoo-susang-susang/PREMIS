@@ -14,13 +14,13 @@ import java.time.YearMonth;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/analytics")
+@RequestMapping("/api/noi")
 @RequiredArgsConstructor
 public class NoiController {
     // Service 주입
     private final NoiService noiService;
 
-    @GetMapping("/kpis")
+    @GetMapping
     public List<NoiResponse> getKpis(
             @RequestParam(required = false) Long buildingId,
             @RequestParam YearMonth fromMonth,

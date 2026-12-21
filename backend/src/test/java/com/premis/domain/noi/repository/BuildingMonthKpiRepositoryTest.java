@@ -44,12 +44,12 @@ class BuildingMonthKpiRepositoryTest {
     void setUp() {
         // 날짜순과 ID 순서를 다르게 두고, 다른 건물과 기간 밖의 행도 포함한다.
         repository.saveAllAndFlush(List.of(
-                kpi(1L, 1L, FEBRUARY),
-                kpi(2L, 2L, JANUARY),
-                kpi(3L, 1L, DECEMBER),
-                kpi(4L, 1L, JANUARY),
-                kpi(5L, 1L, DECEMBER.minusMonths(1)),
-                kpi(6L, 1L, FEBRUARY.plusMonths(1))
+                kpi(1L, FEBRUARY),
+                kpi(2L, JANUARY),
+                kpi(1L, DECEMBER),
+                kpi(1L, JANUARY),
+                kpi(1L, DECEMBER.minusMonths(1)),
+                kpi(1L, FEBRUARY.plusMonths(1))
         ));
         entityManager.clear();
     }
@@ -58,8 +58,11 @@ class BuildingMonthKpiRepositoryTest {
     @Test
     void findsKpiByBuildingAndMonth() {
         assertThat(repository.findByBuildingIdAndMonth(1L, JANUARY))
-                .map(BuildingMonthKpi::getId)
-                .contains(4L);
+                .hasValueSatisfying(row -> {
+                    assertThat(row.getId()).isNotNull();
+                    assertThat(row.getBuildingId()).isEqualTo(1L);
+                    assertThat(row.getMonth()).isEqualTo(JANUARY);
+                });
     }
 
     // 다른 건물에만 해당 월 데이터가 있으면 빈 Optional을 반환한다.
@@ -72,8 +75,8 @@ class BuildingMonthKpiRepositoryTest {
     @Test
     void findsAllBuildingsForMonth() {
         assertThat(repository.findAllByMonth(JANUARY))
-                .extracting(BuildingMonthKpi::getId)
-                .containsExactlyInAnyOrder(2L, 4L);
+                .extracting(BuildingMonthKpi::getBuildingId)
+                .containsExactlyInAnyOrder(2L, 1L);
     }
 
     // 연도가 바뀌어도 시작 월과 종료 월을 포함해 해당 건물의 자료만 월순으로 조회한다.
@@ -99,12 +102,12 @@ class BuildingMonthKpiRepositoryTest {
     void readsMonthlyPaymentsAcrossBuildings() {
         var month = YearMonth.of(2027, 4);
         repository.saveAllAndFlush(List.of(
-                BuildingMonthKpi.builder().id(7L).buildingId(1L).month(month.atDay(1))
+                BuildingMonthKpi.builder().comparable(false).masterLeaseRegistered(true).buildingId(1L).month(month.atDay(1))
                         .totalUnits(10).vacantUnits(2).expenseRegistered(true)
-                        .noi(BigDecimal.valueOf(900)).landlordPayment(BigDecimal.valueOf(700)).build(),
-                BuildingMonthKpi.builder().id(8L).buildingId(2L).month(month.atDay(1))
+                        .rentIncome(BigDecimal.valueOf(900)).noi(BigDecimal.valueOf(900)).leasePayment(BigDecimal.valueOf(700)).build(),
+                BuildingMonthKpi.builder().comparable(false).buildingId(2L).month(month.atDay(1))
                         .totalUnits(5).vacantUnits(1).expenseRegistered(true)
-                        .noi(BigDecimal.valueOf(500)).build()
+                        .rentIncome(BigDecimal.valueOf(500)).noi(BigDecimal.valueOf(500)).build()
         ));
         entityManager.clear();
 
@@ -112,18 +115,43 @@ class BuildingMonthKpiRepositoryTest {
         assertThat(results).hasSize(2);
         assertThat(results).filteredOn(r -> r.buildingId().equals(1L)).singleElement().satisfies(r -> {
             assertThat(r.noi()).isEqualByComparingTo("900");
-            assertThat(r.landlordPayment()).isEqualByComparingTo("700");
+            assertThat(r.leasePayment()).isEqualByComparingTo("700");
             assertThat(r.subleaseProfit()).isEqualByComparingTo("200");
         });
         assertThat(results).filteredOn(r -> r.buildingId().equals(2L)).singleElement().satisfies(r -> {
-            assertThat(r.landlordPayment()).isNull();
+            assertThat(r.leasePayment()).isNull();
             assertThat(r.subleaseProfit()).isNull();
         });
     }
 
-    private BuildingMonthKpi kpi(Long id, Long buildingId, LocalDate month) {
+    // 등록된 계약의 지급액 0원과 미등록을 구분하고 신규 지표를 DB에서 다시 읽는다.
+    @Test
+    void persistsLeaseAndOccupancyMetrics() {
+        var saved = repository.saveAndFlush(BuildingMonthKpi.builder()
+                .buildingId(3L).month(JANUARY)
+                .rentIncome(BigDecimal.valueOf(900)).noi(BigDecimal.valueOf(900))
+                .totalUnits(10).vacantUnits(1).expenseRegistered(true).comparable(false)
+                .masterLeaseRegistered(true).leasePayment(BigDecimal.ZERO)
+                .fullOccupancyIncome(BigDecimal.valueOf(1000)).vacancyLoss(BigDecimal.valueOf(100))
+                .breakevenOccupancy(new BigDecimal("72.35")).targetMissingUnits(1)
+                .build());
+        entityManager.clear();
+
+        var row = repository.findById(saved.getId()).orElseThrow();
+        assertThat(row.getCreatedAt()).isNotNull();
+        assertThat(row.getMasterLeaseRegistered()).isTrue();
+        assertThat(row.getLeasePayment()).isEqualByComparingTo("0");
+        assertThat(row.getSubleaseProfit()).isEqualByComparingTo("900");
+        assertThat(row.getFullOccupancyIncome()).isEqualByComparingTo("1000");
+        assertThat(row.getVacancyLoss()).isEqualByComparingTo("100");
+        assertThat(row.getBreakevenOccupancy()).isEqualByComparingTo("72.35");
+        assertThat(row.getTargetMissingUnits()).isEqualTo(1);
+    }
+
+    private BuildingMonthKpi kpi(Long buildingId, LocalDate month) {
         return BuildingMonthKpi.builder()
-                .id(id)
+                .noi(BigDecimal.ZERO).totalUnits(10).vacantUnits(0)
+                .expenseRegistered(false).comparable(false)
                 .buildingId(buildingId)
                 .month(month)
                 .build();

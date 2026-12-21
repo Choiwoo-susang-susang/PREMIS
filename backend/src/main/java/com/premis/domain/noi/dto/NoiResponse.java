@@ -17,12 +17,17 @@ public record NoiResponse(
         BigDecimal otherIncome,
         BigDecimal operatingExpense,
         BigDecimal noi,
-        BigDecimal landlordPayment,
+        BigDecimal leasePayment,
         BigDecimal subleaseProfit,
         BigDecimal vacancyRate,
         BigDecimal noiChange,
         Boolean comparable,
-        Boolean expenseRegistered
+        Boolean expenseRegistered,
+        BigDecimal fullOccupancyIncome,
+        BigDecimal vacancyLoss,
+        BigDecimal breakevenOccupancy,
+        Integer targetMissingUnits,
+        Boolean masterLeaseRegistered
 ) {
     public static NoiResponse from(
             BuildingMonthKpi kpi,
@@ -37,12 +42,17 @@ public record NoiResponse(
                 kpi.getOtherIncome(),
                 kpi.getOperatingExpense(),
                 kpi.getNoi(),
-                kpi.getLandlordPayment(),
+                kpi.getLeasePayment(),
                 kpi.getSubleaseProfit(),
                 vacancyRate,
                 kpi.getNoiChange(),
                 kpi.getComparable(),
-                kpi.getExpenseRegistered()
+                kpi.getExpenseRegistered(),
+                kpi.getFullOccupancyIncome(),
+                kpi.getVacancyLoss(),
+                kpi.getBreakevenOccupancy(),
+                kpi.getTargetMissingUnits(),
+                kpi.getMasterLeaseRegistered()
         );
     }
 }
