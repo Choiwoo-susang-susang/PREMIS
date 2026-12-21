@@ -14,3 +14,5 @@ export interface User {
 export type AuthResult =
   | { status: 'ok', user: User }
   | { status: 'forbidden', user: null }
+
+export type AuthContextValue = AuthResult & { logout: () => Promise<void> }

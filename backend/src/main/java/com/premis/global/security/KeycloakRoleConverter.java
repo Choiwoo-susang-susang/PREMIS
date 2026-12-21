@@ -3,6 +3,7 @@ package com.premis.global.security;
 /*
  * 1216_백종민_Spring에게 Keycloak 토큰에셔 역할의 위치를 알려주는 클래스 생성
  * 1220_이관용_ApiPermissions를 통하여 권한에 따른 접근을 제한하라도록 수성
+ * 1221_백종민_업무 역할이 1개일때만 권한 부여
  */
 
 
@@ -23,9 +24,11 @@ public class KeycloakRoleConverter implements Converter<Jwt, AbstractAuthenticat
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt){
-        List<SimpleGrantedAuthority> authorities = businessRoles(jwt).stream()
-                .map(role -> Role.valueOf(role).authority())
-                .toList();
+
+        List<String> roles = businessRoles(jwt);
+        List<SimpleGrantedAuthority> authorities = roles.size() == 1
+                ? List.of(Role.valueOf(roles.get(0)).authority())
+                : List.of();
         return new JwtAuthenticationToken(jwt, authorities, jwt.getClaimAsString("preferred_username"));
     }
 
