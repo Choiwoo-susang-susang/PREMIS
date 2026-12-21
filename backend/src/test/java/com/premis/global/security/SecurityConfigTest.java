@@ -95,16 +95,14 @@ class SecurityConfigTest extends SecurityMvcSupport {
     }
 
     @Test
-    void keepsGrantedRolesWhenTokenContainsMultipleRoles() throws Exception {
+    void anyApi_returns403_whenTokenHasTwoRoles() throws Exception {
         givenRoles("PM", "ADMIN");
         mvc.perform(get("/api/me").header("Authorization", "Bearer sample"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.role").value("ADMIN"));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false));
         mvc.perform(post("/api/buildings").header("Authorization", "Bearer sample"))
-                .andExpect(status().isCreated());
+                .andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/users").header("Authorization", "Bearer sample"))
-                .andExpect(status().isOk());
-        mvc.perform(post("/api/monthly-reports").header("Authorization", "Bearer sample"))
                 .andExpect(status().isForbidden());
     }
 

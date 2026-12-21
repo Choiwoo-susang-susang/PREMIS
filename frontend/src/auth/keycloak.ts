@@ -1,12 +1,15 @@
 /*
  * 1217_백종민_Keycloak 연결 설정과 로그인 확인
  * 1221_이관용_typescript로 변경
+ * 1221_백종민_Keycloak 주소를 상수로 내보내기
  */
 
 import Keycloak from 'keycloak-js';
 
+export const KEYCLOAK_URL = import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8180'
+
 const keycloak = new Keycloak({
-    url: import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8180',
+    url: KEYCLOAK_URL,
     realm: 'premis',
     clientId: 'premis-web',
 })

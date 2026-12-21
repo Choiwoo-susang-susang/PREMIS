@@ -13,7 +13,11 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.test.context.ActiveProfiles;
 
+import com.premis.domain.noi.service.NoiService;
+
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,6 +93,32 @@ class BuildingMonthKpiRepositoryTest {
         assertThat(repository.existsByBuildingIdAndMonth(2L, JANUARY)).isTrue();
         assertThat(repository.existsByBuildingIdAndMonth(2L, DECEMBER)).isFalse();
         assertThat(repository.existsByBuildingIdAndMonth(3L, JANUARY)).isFalse();
+    }
+
+    @Test
+    void readsMonthlyPaymentsAcrossBuildings() {
+        var month = YearMonth.of(2027, 4);
+        repository.saveAllAndFlush(List.of(
+                BuildingMonthKpi.builder().id(7L).buildingId(1L).month(month.atDay(1))
+                        .totalUnits(10).vacantUnits(2).expenseRegistered(true)
+                        .noi(BigDecimal.valueOf(900)).landlordPayment(BigDecimal.valueOf(700)).build(),
+                BuildingMonthKpi.builder().id(8L).buildingId(2L).month(month.atDay(1))
+                        .totalUnits(5).vacantUnits(1).expenseRegistered(true)
+                        .noi(BigDecimal.valueOf(500)).build()
+        ));
+        entityManager.clear();
+
+        var results = new NoiService(repository).getKpis(null, month, month);
+        assertThat(results).hasSize(2);
+        assertThat(results).filteredOn(r -> r.buildingId().equals(1L)).singleElement().satisfies(r -> {
+            assertThat(r.noi()).isEqualByComparingTo("900");
+            assertThat(r.landlordPayment()).isEqualByComparingTo("700");
+            assertThat(r.subleaseProfit()).isEqualByComparingTo("200");
+        });
+        assertThat(results).filteredOn(r -> r.buildingId().equals(2L)).singleElement().satisfies(r -> {
+            assertThat(r.landlordPayment()).isNull();
+            assertThat(r.subleaseProfit()).isNull();
+        });
     }
 
     private BuildingMonthKpi kpi(Long id, Long buildingId, LocalDate month) {
