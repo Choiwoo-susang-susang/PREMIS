@@ -28,7 +28,7 @@ class NoiResponseTest {
                 .operatingExpense(BigDecimal.valueOf(3_000_000))
                 .noi(BigDecimal.valueOf(9_500_000))
                 .masterLeaseRegistered(true)
-                .landlordPayment(BigDecimal.valueOf(7_000_000))
+                .leasePayment(BigDecimal.valueOf(7_000_000))
                 .noiChange(BigDecimal.valueOf(1_500_000))
                 .comparable(true)
                 .expenseRegistered(true)
@@ -45,7 +45,7 @@ class NoiResponseTest {
         assertThat(result.otherIncome()).isEqualByComparingTo(kpi.getOtherIncome());
         assertThat(result.operatingExpense()).isEqualByComparingTo(kpi.getOperatingExpense());
         assertThat(result.noi()).isEqualByComparingTo(kpi.getNoi());
-        assertThat(result.landlordPayment()).isEqualByComparingTo("7000000");
+        assertThat(result.leasePayment()).isEqualByComparingTo("7000000");
         assertThat(result.subleaseProfit()).isEqualByComparingTo("2500000");
         assertThat(result.vacancyRate()).isEqualByComparingTo(vacancyRate);
         assertThat(result.noiChange()).isEqualByComparingTo(kpi.getNoiChange());

@@ -55,7 +55,7 @@ public class NoiServiceTest {
         var kpi = BuildingMonthKpi.builder()
                 .buildingId(1L).month(date).totalUnits(10).vacantUnits(2)
                 .noi(noi).masterLeaseRegistered(payment != null)
-                .landlordPayment(payment).expenseRegistered(registered)
+                .leasePayment(payment).expenseRegistered(registered)
                 .build();
         when(buildingMonthKpiRepository.findByBuildingIdAndMonth(1L, date))
                 .thenReturn(Optional.of(kpi));
@@ -64,7 +64,7 @@ public class NoiServiceTest {
 
         var response = noiService.getNoiResponse(1L, date);
         assertThat(response.noi()).isEqualTo(noi);
-        assertThat(response.landlordPayment()).isEqualTo(payment);
+        assertThat(response.leasePayment()).isEqualTo(payment);
         assertThat(response.subleaseProfit()).isEqualTo(expected);
         assertThat(response.vacancyRate()).isEqualByComparingTo("20");
         assertThat(noiService.getKpis(1L, month, month)).containsExactly(response);
@@ -652,7 +652,7 @@ public class NoiServiceTest {
         assertThat(result.getOtherIncome()).isEqualByComparingTo(input.otherIncome());
         assertThat(result.getOperatingExpense()).isEqualByComparingTo(input.operatingExpense());
         assertThat(result.getNoi()).isEqualByComparingTo("9500000");
-        assertThat(result.getLandlordPayment()).isEqualByComparingTo(input.landlordPayment());
+        assertThat(result.getLeasePayment()).isEqualByComparingTo(input.leasePayment());
         assertThat(result.getSubleaseProfit()).isEqualByComparingTo("2500000");
         assertThat(result.getTotalUnits()).isEqualTo(10);
         assertThat(result.getVacantUnits()).isEqualTo(2);

@@ -13,7 +13,7 @@ public record MonthlyKpiInput(
         Integer totalUnits,
         Integer vacantUnits,
         Boolean expenseRegistered,
-        BigDecimal landlordPayment,
+        BigDecimal leasePayment,
         Boolean masterLeaseRegistered
 ) {
 }

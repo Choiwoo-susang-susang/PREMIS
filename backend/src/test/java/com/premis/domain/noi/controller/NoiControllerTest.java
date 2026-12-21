@@ -105,6 +105,7 @@ public class NoiControllerTest {
                         .param("toMonth", toMonth.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].buildingId").value(buildingId))
+                .andExpect(jsonPath("$[0].leasePayment").value(5_000_000))
                 .andExpect(jsonPath("$[0].vacancyRate").value(20));
     }
 

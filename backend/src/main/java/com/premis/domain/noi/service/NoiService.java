@@ -203,7 +203,7 @@ public class NoiService {
                 .totalUnits(input.totalUnits())
                 .vacantUnits(input.vacantUnits())
                 .expenseRegistered(input.expenseRegistered())
-                .landlordPayment(input.landlordPayment())
+                .leasePayment(input.leasePayment())
                 .masterLeaseRegistered(input.masterLeaseRegistered())
                 .comparable(false)
                 .noiChange(null)

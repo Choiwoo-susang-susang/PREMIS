@@ -62,7 +62,7 @@ public class BuildingMonthKpi {
     private BigDecimal noi;
 
     @Column(name = "lease_payment", nullable = false, precision = 15, scale = 0)
-    private BigDecimal landlordPayment;
+    private BigDecimal leasePayment;
 
     @Column(name = "sublease_profit", nullable = false, precision = 15, scale = 0)
     private BigDecimal subleaseProfit;
@@ -109,27 +109,27 @@ public class BuildingMonthKpi {
     private Long batchRunId;
 
     // DB에는 미등록 지급액도 0으로 저장하므로 등록 여부로 실제 면제와 구분한다.
-    public BigDecimal getLandlordPayment() {
-        return Boolean.TRUE.equals(masterLeaseRegistered) ? landlordPayment : null;
+    public BigDecimal getLeasePayment() {
+        return Boolean.TRUE.equals(masterLeaseRegistered) ? leasePayment : null;
     }
 
     public BigDecimal getSubleaseProfit() {
-        if (!Boolean.TRUE.equals(expenseRegistered) || noi == null || getLandlordPayment() == null) {
+        if (!Boolean.TRUE.equals(expenseRegistered) || noi == null || getLeasePayment() == null) {
             return null;
         }
-        return subleaseProfit != null ? subleaseProfit : noi.subtract(landlordPayment);
+        return subleaseProfit != null ? subleaseProfit : noi.subtract(leasePayment);
     }
 
     // DB의 CHECK 제약에 맞춰 저장한다. 미등록 상태의 손익은 응답에서 숨긴다.
     @PrePersist
     @PreUpdate
     private void prepareSubleaseProfit() {
-        if (landlordPayment == null && Boolean.FALSE.equals(masterLeaseRegistered)) {
-            landlordPayment = BigDecimal.ZERO;
+        if (leasePayment == null && Boolean.FALSE.equals(masterLeaseRegistered)) {
+            leasePayment = BigDecimal.ZERO;
         }
-        if (noi == null || landlordPayment == null) {
+        if (noi == null || leasePayment == null) {
             throw new IllegalStateException("월별 KPI 저장에는 NOI와 등록된 계약의 지급액이 필요합니다.");
         }
-        subleaseProfit = noi.subtract(landlordPayment);
+        subleaseProfit = noi.subtract(leasePayment);
     }
 }

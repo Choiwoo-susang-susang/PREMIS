@@ -104,7 +104,7 @@ class BuildingMonthKpiRepositoryTest {
         repository.saveAllAndFlush(List.of(
                 BuildingMonthKpi.builder().comparable(false).masterLeaseRegistered(true).buildingId(1L).month(month.atDay(1))
                         .totalUnits(10).vacantUnits(2).expenseRegistered(true)
-                        .rentIncome(BigDecimal.valueOf(900)).noi(BigDecimal.valueOf(900)).landlordPayment(BigDecimal.valueOf(700)).build(),
+                        .rentIncome(BigDecimal.valueOf(900)).noi(BigDecimal.valueOf(900)).leasePayment(BigDecimal.valueOf(700)).build(),
                 BuildingMonthKpi.builder().comparable(false).buildingId(2L).month(month.atDay(1))
                         .totalUnits(5).vacantUnits(1).expenseRegistered(true)
                         .rentIncome(BigDecimal.valueOf(500)).noi(BigDecimal.valueOf(500)).build()
@@ -115,11 +115,11 @@ class BuildingMonthKpiRepositoryTest {
         assertThat(results).hasSize(2);
         assertThat(results).filteredOn(r -> r.buildingId().equals(1L)).singleElement().satisfies(r -> {
             assertThat(r.noi()).isEqualByComparingTo("900");
-            assertThat(r.landlordPayment()).isEqualByComparingTo("700");
+            assertThat(r.leasePayment()).isEqualByComparingTo("700");
             assertThat(r.subleaseProfit()).isEqualByComparingTo("200");
         });
         assertThat(results).filteredOn(r -> r.buildingId().equals(2L)).singleElement().satisfies(r -> {
-            assertThat(r.landlordPayment()).isNull();
+            assertThat(r.leasePayment()).isNull();
             assertThat(r.subleaseProfit()).isNull();
         });
     }
@@ -131,7 +131,7 @@ class BuildingMonthKpiRepositoryTest {
                 .buildingId(3L).month(JANUARY)
                 .rentIncome(BigDecimal.valueOf(900)).noi(BigDecimal.valueOf(900))
                 .totalUnits(10).vacantUnits(1).expenseRegistered(true).comparable(false)
-                .masterLeaseRegistered(true).landlordPayment(BigDecimal.ZERO)
+                .masterLeaseRegistered(true).leasePayment(BigDecimal.ZERO)
                 .fullOccupancyIncome(BigDecimal.valueOf(1000)).vacancyLoss(BigDecimal.valueOf(100))
                 .breakevenOccupancy(new BigDecimal("72.35")).targetMissingUnits(1)
                 .build());
@@ -140,7 +140,7 @@ class BuildingMonthKpiRepositoryTest {
         var row = repository.findById(saved.getId()).orElseThrow();
         assertThat(row.getCreatedAt()).isNotNull();
         assertThat(row.getMasterLeaseRegistered()).isTrue();
-        assertThat(row.getLandlordPayment()).isEqualByComparingTo("0");
+        assertThat(row.getLeasePayment()).isEqualByComparingTo("0");
         assertThat(row.getSubleaseProfit()).isEqualByComparingTo("900");
         assertThat(row.getFullOccupancyIncome()).isEqualByComparingTo("1000");
         assertThat(row.getVacancyLoss()).isEqualByComparingTo("100");
