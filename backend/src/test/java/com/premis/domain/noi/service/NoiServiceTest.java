@@ -19,11 +19,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Period;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,6 +34,39 @@ public class NoiServiceTest {
 
     @InjectMocks
     private NoiService noiService;
+
+    @ParameterizedTest
+    @CsvSource({
+            "900,700,true,200",
+            "700,700,true,0",
+            "500,700,true,-200",
+            "900,0,true,900",
+            "900,,true,",
+            ",700,true,",
+            "900,700,false,",
+            "900,700,,"
+    })
+    void returnsSameProfitForSingleAndMonthlyQueries(
+            BigDecimal noi, BigDecimal payment, Boolean registered, BigDecimal expected
+    ) {
+        var month = YearMonth.of(2026, 12);
+        var date = month.atDay(1);
+        var kpi = BuildingMonthKpi.builder()
+                .buildingId(1L).month(date).totalUnits(10).vacantUnits(2)
+                .noi(noi).landlordPayment(payment).expenseRegistered(registered)
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(1L, date))
+                .thenReturn(Optional.of(kpi));
+        when(buildingMonthKpiRepository.findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(1L, date, date))
+                .thenReturn(List.of(kpi));
+
+        var response = noiService.getNoiResponse(1L, date);
+        assertThat(response.noi()).isEqualTo(noi);
+        assertThat(response.landlordPayment()).isEqualTo(payment);
+        assertThat(response.subleaseProfit()).isEqualTo(expected);
+        assertThat(response.vacancyRate()).isEqualByComparingTo("20");
+        assertThat(noiService.getKpis(1L, month, month)).containsExactly(response);
+    }
 
     // 운영비가 임대료와 관리비의 합보다 크면 월간 NOI는 음수다.
     @Test
@@ -464,4 +497,134 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, december);
     }
 
+    //
+    @Test
+    void returnsKpisForSpecificBuilding() {
+        // given
+        var buildingId = 1L;
+        var fromMonth = YearMonth.of(2026,1);
+        var toMonth = YearMonth.of(2026, 2);
+
+        var fromKpi = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(fromMonth.atDay(1))
+                .totalUnits(10)
+                .vacantUnits(2)
+                .build();
+        var toKpi = BuildingMonthKpi
+                .builder()
+                .buildingId(buildingId)
+                .month(toMonth.atDay(1))
+                .totalUnits(10)
+                .vacantUnits(1)
+                .build();
+
+        var kpis = List.of(fromKpi, toKpi);
+
+        Mockito.when(buildingMonthKpiRepository.findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, fromMonth.atDay(1), toMonth.atDay(1))).thenReturn(kpis);
+
+        // when
+        var result = noiService.getKpis(buildingId, fromMonth, toMonth);
+        // then
+        assertThat(result).hasSize(2);
+        assertThat(result.get(0).buildingId()).isEqualTo(buildingId);
+        assertThat(result.get(0).month()).isEqualTo(fromMonth.atDay(1));
+        assertThat(result.get(0).vacancyRate()).isEqualByComparingTo("20");
+        assertThat(result.get(1).vacancyRate()).isEqualByComparingTo("10");
+        verify(buildingMonthKpiRepository).findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, LocalDate.from(fromMonth.atDay(1)), LocalDate.from(toMonth.atDay(1)));
+    }
+
+    // 전체 건물 기간별 조회 테스트
+    @Test
+    void returnsKpisForAllBuildings() {
+        // given
+        var fromMonth = YearMonth.of(2026, 1);
+        var toMonth = YearMonth.of(2026, 3);
+        var january = fromMonth.atDay(1);
+        var february = LocalDate.of(2026, 2, 1);
+        var march = toMonth.atDay(1);
+        var firstKpi = createKpi(1L, january, 10, 2);
+        var secondKpi = createKpi(2L, february, 20, 1);
+        var thirdKpi = createKpi(3L, march, 20, 3);
+
+        when(buildingMonthKpiRepository.findAllByMonthBetweenOrderByMonthAsc(january, march))
+                .thenReturn(List.of(firstKpi, secondKpi, thirdKpi));
+
+        // when
+        var result = noiService.getKpis(null, fromMonth, toMonth);
+
+        // then
+        assertThat(result).hasSize(3);
+        assertThat(result).extracting(kpi -> kpi.buildingId()).containsExactly(1L, 2L, 3L);
+        assertThat(result).extracting(kpi -> kpi.month()).containsExactly(january, february, march);
+        assertThat(result.get(0).vacancyRate()).isEqualByComparingTo("20");
+        assertThat(result.get(1).vacancyRate()).isEqualByComparingTo("5");
+        assertThat(result.get(2).vacancyRate()).isEqualByComparingTo("15");
+        verify(buildingMonthKpiRepository).findAllByMonthBetweenOrderByMonthAsc(january, march);
+    }
+
+    private BuildingMonthKpi createKpi(
+            Long buildingId,
+            LocalDate month,
+            int totalUnit,
+            int vacantUnit
+    ) {
+        return BuildingMonthKpi.builder()
+                .buildingId(buildingId)
+                .month(month)
+                .totalUnits(totalUnit)
+                .vacantUnits(vacantUnit)
+                .build();
+    }
+
+    @Test
+    void returnsEmptyListWhenNoKpisFound() {
+        // given
+        var fromMonth = YearMonth.of(2026, 1);
+        var toMonth = YearMonth.of(2026, 2);
+        var january = fromMonth.atDay(1);
+        var february = toMonth.atDay(1);
+        Mockito.when(buildingMonthKpiRepository.findAllByMonthBetweenOrderByMonthAsc(january,february)).thenReturn(List.of());
+
+
+        // when
+        var result = noiService.getKpis(null, fromMonth, toMonth);
+        // then
+        assertThat(result).isEmpty();
+        verify(buildingMonthKpiRepository).findAllByMonthBetweenOrderByMonthAsc(january,february);
+    }
+
+    // 시작월이 종료월보다 늦으면 저장소를 조회하기 전에 예외를 던진다.
+    @Test
+    void rejectsReversedMonthRangeForKpis() {
+        // given
+        var fromMonth = YearMonth.of(2026, 2);
+        var toMonth = YearMonth.of(2026, 1);
+
+        // when & then
+        assertThatThrownBy(() -> noiService.getKpis(null, fromMonth, toMonth))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(buildingMonthKpiRepository);
+    }
+
+    // 시작월과 종료월이 같으면 해당 월의 여러 건물을 모두 반환한다.
+    @Test
+    void returnsKpisForAllBuildingsInSameMonth() {
+        // given
+        var month = YearMonth.of(2026, 2);
+        var firstDay = month.atDay(1);
+        var firstKpi = createKpi(1L, firstDay, 10, 2);
+        var secondKpi = createKpi(2L, firstDay, 20, 1);
+        when(buildingMonthKpiRepository.findAllByMonthBetweenOrderByMonthAsc(firstDay, firstDay))
+                .thenReturn(List.of(firstKpi, secondKpi));
+
+        // when
+        var result = noiService.getKpis(null, month, month);
+
+        // then
+        assertThat(result).extracting(kpi -> kpi.buildingId()).containsExactlyInAnyOrder(1L, 2L);
+        assertThat(result).allSatisfy(kpi -> assertThat(kpi.month()).isEqualTo(firstDay));
+        verify(buildingMonthKpiRepository).findAllByMonthBetweenOrderByMonthAsc(firstDay, firstDay);
+    }
 }

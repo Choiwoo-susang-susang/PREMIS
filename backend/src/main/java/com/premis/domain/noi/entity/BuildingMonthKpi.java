@@ -49,6 +49,16 @@ public class BuildingMonthKpi {
     @Column(name = "noi")
     private BigDecimal noi;
 
+    @Column(name = "landlord_payment")
+    private BigDecimal landlordPayment;
+
+    public BigDecimal getSubleaseProfit() {
+        if (!Boolean.TRUE.equals(expenseRegistered) || noi == null || landlordPayment == null) {
+            return null;
+        }
+        return noi.subtract(landlordPayment);
+    }
+
     @Column(name = "total_units")
     private Integer totalUnits;
 

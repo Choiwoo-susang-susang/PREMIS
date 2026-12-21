@@ -22,6 +22,8 @@ public interface BuildingMonthKpiRepository
 
     List<BuildingMonthKpi> findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(Long buildingId, LocalDate startMonth, LocalDate endMonth);
 
+    List<BuildingMonthKpi> findAllByMonthBetweenOrderByMonthAsc(LocalDate startMonth, LocalDate endMonth);
+
     Boolean existsByBuildingIdAndMonth(Long buildingId, LocalDate month);
 
 }
