@@ -151,8 +151,10 @@ public class NoiService {
             Long buildingId,
             LocalDate month
     ) {
-        var kpi = getBuildingMonthKpi(buildingId, month);
+        return toNoiResponse(getBuildingMonthKpi(buildingId, month));
+    }
 
+    private NoiResponse toNoiResponse(BuildingMonthKpi kpi) {
         var vacancyRate = calculateVacancyRate(
                 kpi.getTotalUnits(),
                 kpi.getVacantUnits()
@@ -171,16 +173,16 @@ public class NoiService {
         var endMonth = toMonth.atDay(1);
         List<BuildingMonthKpi> kpis;
 
-        if (startMonth.isAfter(endMonth) ) {
+        if (startMonth.isAfter(endMonth)) {
             throw new IllegalArgumentException("시작월은 종료월보다 이전이어야합니다.");
         }
 
         if (buildingId == null) {
-            kpis = buildingMonthKpiRepository.findAllByMonthBetweenOrderByMonthAsc(startMonth,endMonth);
+            kpis = buildingMonthKpiRepository.findAllByMonthBetweenOrderByMonthAsc(startMonth, endMonth);
         } else {
             kpis = buildingMonthKpiRepository.findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth);
         }
-        return 
+        return kpis.stream().map(this::toNoiResponse).toList();
     }
 
 }
