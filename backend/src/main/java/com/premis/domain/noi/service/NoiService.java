@@ -5,6 +5,7 @@ package com.premis.domain.noi.service;
  1217_김암_공실률은 호실 수 기준으로 변경하고 점유율은 면적 기준으로 유지
  */
 
+import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.dto.NoiResponse;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
@@ -183,6 +184,30 @@ public class NoiService {
             kpis = buildingMonthKpiRepository.findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth);
         }
         return kpis.stream().map(this::toNoiResponse).toList();
+    }
+
+    public BuildingMonthKpi createMonthlyKpi(MonthlyKpiInput input) {
+        var noi = calculateNoi(
+                input.rentIncome(),
+                input.mgmtIncome(),
+                input.operatingExpense()
+        );
+        return BuildingMonthKpi.builder()
+                .buildingId(input.buildingId())
+                .month(input.month())
+                .rentIncome(input.rentIncome())
+                .mgmtIncome(input.mgmtIncome())
+                .otherIncome(input.otherIncome())
+                .operatingExpense(input.operatingExpense())
+                .noi(noi.add(input.otherIncome()))
+                .totalUnits(input.totalUnits())
+                .vacantUnits(input.vacantUnits())
+                .expenseRegistered(input.expenseRegistered())
+                .landlordPayment(input.landlordPayment())
+                .masterLeaseRegistered(input.masterLeaseRegistered())
+                .comparable(false)
+                .noiChange(null)
+                .build();
     }
 
 }
