@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class NoiResponseTest {
 
-    // 건물별 월간 KPI와 별도로 전달한 공실률을 응답의 13개 필드에 매핑한다.
+    // 건물별 월간 KPI와 별도로 전달한 공실률을 응답의 기존 13개 필드에 매핑한다.
     @Test
     void convertsBuildingMonthKpiToNoiResponse() {
         // given
@@ -82,5 +82,25 @@ class NoiResponseTest {
 
         assertThat(result.comparable()).isTrue();
         assertThat(result.noiChange()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    // 금액과 점유율의 타입이 같아도 각 지표가 올바른 필드에 전달되어야 한다.
+    @Test
+    void mapsOccupancyAndMasterLeaseMetrics() {
+        var kpi = BuildingMonthKpi.builder()
+                .fullOccupancyIncome(BigDecimal.valueOf(13_000_000))
+                .vacancyLoss(BigDecimal.valueOf(2_000_000))
+                .breakevenOccupancy(new BigDecimal("65.25"))
+                .targetMissingUnits(1)
+                .masterLeaseRegistered(true)
+                .build();
+
+        var response = NoiResponse.from(kpi, BigDecimal.valueOf(20));
+
+        assertThat(response.fullOccupancyIncome()).isEqualByComparingTo("13000000");
+        assertThat(response.vacancyLoss()).isEqualByComparingTo("2000000");
+        assertThat(response.breakevenOccupancy()).isEqualByComparingTo("65.25");
+        assertThat(response.targetMissingUnits()).isEqualTo(1);
+        assertThat(response.masterLeaseRegistered()).isTrue();
     }
 }
