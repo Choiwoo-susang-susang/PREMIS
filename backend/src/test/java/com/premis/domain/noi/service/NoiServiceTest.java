@@ -53,7 +53,8 @@ public class NoiServiceTest {
         var date = month.atDay(1);
         var kpi = BuildingMonthKpi.builder()
                 .buildingId(1L).month(date).totalUnits(10).vacantUnits(2)
-                .noi(noi).landlordPayment(payment).expenseRegistered(registered)
+                .noi(noi).masterLeaseRegistered(payment != null)
+                .landlordPayment(payment).expenseRegistered(registered)
                 .build();
         when(buildingMonthKpiRepository.findByBuildingIdAndMonth(1L, date))
                 .thenReturn(Optional.of(kpi));

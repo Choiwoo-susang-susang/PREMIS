@@ -27,6 +27,7 @@ class NoiResponseTest {
                 .otherIncome(BigDecimal.valueOf(500_000))
                 .operatingExpense(BigDecimal.valueOf(3_000_000))
                 .noi(BigDecimal.valueOf(9_500_000))
+                .masterLeaseRegistered(true)
                 .landlordPayment(BigDecimal.valueOf(7_000_000))
                 .noiChange(BigDecimal.valueOf(1_500_000))
                 .comparable(true)
