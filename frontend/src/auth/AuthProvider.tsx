@@ -4,16 +4,16 @@
  */
 
 import type { ReactNode } from 'react'
-import type { AuthResult, User } from '../types/auth'
+import type { AuthContextValue, AuthResult, User } from '../types/auth'
 import { createContext, useEffect, useState } from 'react'
-import { initKeycloak } from './keycloak'
+import keycloak, { initKeycloak } from './keycloak'
 import { api } from '../api/client'
 
 type AuthState = AuthResult
   | { status: 'loading', user: null }
   | { status: 'error', user: null, message: string }
 
-export const AuthContext = createContext<AuthResult | null>(null)
+export const AuthContext = createContext<AuthContextValue | null>(null)
 
 let mePromise: Promise<AuthResult> | null = null
 
@@ -76,8 +76,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     )
   }
 
+  const logout = () => keycloak.logout({ redirectUri: window.location.origin + '/'})
+
   return (
-    <AuthContext.Provider value={auth}>
+
+    <AuthContext.Provider value={{ ...auth, logout}}>
       {children}
     </AuthContext.Provider>
   )
