@@ -2,7 +2,7 @@
 # 로컬 Keycloak 실행
 
 `realm-premis.json`에 로컬 개발용 realm `premis`가 들어 있다.
-역할(EXECUTIVE·PM·ACCOUNTANT·ADMIN), 클라이언트(premis-web, premis-dev-cli), 토큰 aud(premis-api), 5회 실패 잠금, 테스트 계정 16개.
+역할(EXECUTIVE·PM·ACCOUNTANT·ADMIN), 클라이언트(premis-web, premis-dev-cli), 토큰 aud(premis-api), 5회 실패 잠금, 비밀번호 8자 이상, 로그인·관리 이벤트 기록(30일), 재발급 토큰 1회용, 테스트 계정 16개.
 운영 환경에서는 쓰지 않는다. premis-dev-cli와 테스트 계정은 로컬 전용이다.
 
 ## 처음 실행
