@@ -2,7 +2,7 @@ package com.premis.domain.building.service;
 
 /*
  * 1217_김주형_건물 등록·조회·수정·사용 중지, 소유주 목록 생성
- * 1222_김주형_건물 등록 때 호실 자동 생성 추가
+ * 1222_김주형_건물 등록 때 호실 자동 생성, 스태킹 플랜 추가
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
@@ -15,12 +15,17 @@ import com.premis.domain.building.dto.BuildingSaveRequest;
 import com.premis.domain.building.dto.DistrictSummary;
 import com.premis.domain.building.dto.IdResponse;
 import com.premis.domain.building.dto.OwnerResponse;
+import com.premis.domain.building.dto.StackingFloor;
+import com.premis.domain.building.dto.StackingResponse;
+import com.premis.domain.building.dto.StackingUnit;
 import com.premis.domain.building.entity.Building;
 import com.premis.domain.building.entity.Owner;
 import com.premis.domain.building.entity.Unit;
+import com.premis.domain.building.entity.UnitStatus;
 import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.building.repository.OwnerRepository;
 import com.premis.domain.building.repository.UnitRepository;
+import com.premis.domain.contract.dto.UnitLease;
 import com.premis.domain.contract.service.ContractPeriodService;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
@@ -28,8 +33,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -81,6 +89,31 @@ public class BuildingService {
                 building.isActive(), floorMin, floorMax, totalArea, units.size(), countVacant(units, leasedUnitIds));
     }
 
+    public StackingResponse getStacking(Long buildingId, YearMonth baseMonth) {
+        Building building = findBuilding(buildingId);
+        List<Unit> units = unitRepository.findByBuildingIdOrderByFloorDescUnitNoAsc(buildingId).stream()
+                .filter(Unit::isActive)
+                .toList();
+        LocalDate baseDate = contractPeriodService.findBaseDate(baseMonth);
+        Map<Long, UnitLease> leases = contractPeriodService.findUnitLeases(units, baseDate);
+
+        // 높은 층부터 정렬된 순서를 지키려고 LinkedHashMap에 층별로 모은다
+        Map<Integer, List<StackingUnit>> unitsByFloor = new LinkedHashMap<>();
+        for (Unit unit : units) {
+            unitsByFloor.computeIfAbsent(unit.getFloor(), floor -> new ArrayList<>())
+                    .add(StackingUnit.of(unit, leases.get(unit.getId())));
+        }
+        List<StackingFloor> floors = unitsByFloor.entrySet().stream()
+                .map(entry -> new StackingFloor(entry.getKey(), entry.getValue()))
+                .toList();
+
+        // 승인 대기 호실도 공실로 센다
+        int vacantCount = (int) leases.values().stream()
+                .filter(lease -> lease.leaseStatus() != UnitStatus.LEASED)
+                .count();
+        return new StackingResponse(building.getId(), building.getName(), units.size(), vacantCount, floors);
+    }
+
     @Transactional
     public BuildingCreateResponse createBuilding(BuildingCreateRequest request) {
         checkUnitInput(request);
@@ -119,6 +152,7 @@ public class BuildingService {
     public List<OwnerResponse> getOwners(Boolean active) {
         return ownerRepository.search(active).stream().map(OwnerResponse::from).toList();
     }
+
     // 층수, 층당 호실 수, 호실 면적은 셋 다 있거나 셋 다 비어 있어야 한다
     private void checkUnitInput(BuildingCreateRequest request) {
         boolean allEmpty = request.floors() == null && request.unitsPerFloor() == null && request.unitArea() == null;

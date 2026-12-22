@@ -3,7 +3,7 @@ package com.premis.domain.building.controller;
 
 /*
  * 1217_김주형_건물·소유주 API 생성 (API-15~19, 26)
- * 1222_김주형_건물 등록 요청·응답 교체 (API-17 호실 자동 생성)
+ * 1222_김주형_건물 등록 요청·응답 교체 (API-17 호실 자동 생성), 스태킹 플랜 추가 (API-20)
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
@@ -15,6 +15,7 @@ import com.premis.domain.building.dto.BuildingListResponse;
 import com.premis.domain.building.dto.BuildingSaveRequest;
 import com.premis.domain.building.dto.IdResponse;
 import com.premis.domain.building.dto.OwnerResponse;
+import com.premis.domain.building.dto.StackingResponse;
 import com.premis.domain.building.service.BuildingService;
 import com.premis.global.common.ApiResponse;
 import jakarta.validation.Valid;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.YearMonth;
 import java.util.List;
 
 // 접근 권한은 ApiPermissions에서 관리한다 (조회: 경영진·PM·회계, 등록·수정·사용 중지: PM)
@@ -56,6 +58,12 @@ public class BuildingController {
     @GetMapping("/api/buildings/{buildingId}")
     public  ApiResponse<BuildingDetailResponse> getBuilding(@PathVariable Long buildingId) {
         return ApiResponse.ok(buildingService.getBuilding(buildingId));
+    }
+
+    @GetMapping("/api/buildings/{buildingId}/stacking")
+    public ApiResponse<StackingResponse> getStacking(@PathVariable Long buildingId,
+                                                     @RequestParam(required = false) YearMonth baseMonth) {
+        return ApiResponse.ok(buildingService.getStacking(buildingId, baseMonth));
     }
 
     @PostMapping("/api/buildings")

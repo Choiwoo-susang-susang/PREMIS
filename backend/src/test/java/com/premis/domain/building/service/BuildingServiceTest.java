@@ -2,19 +2,24 @@ package com.premis.domain.building.service;
 
 /*
  * 1217_김주형_건물 공실 수·구별 요약·사용 중지 규칙 테스트 생성
- * 1222_김주형_호실 자동 생성 테스트 추가
+ * 1222_김주형_호실 자동 생성, 스태킹 플랜 테스트 추가
  */
 
 import com.premis.domain.building.dto.BuildingCreateRequest;
 import com.premis.domain.building.dto.BuildingCreateResponse;
 import com.premis.domain.building.dto.BuildingListResponse;
 import com.premis.domain.building.dto.DistrictSummary;
+import com.premis.domain.building.dto.StackingFloor;
+import com.premis.domain.building.dto.StackingResponse;
+import com.premis.domain.building.dto.StackingUnit;
 import com.premis.domain.building.entity.Building;
 import com.premis.domain.building.entity.Owner;
 import com.premis.domain.building.entity.Unit;
+import com.premis.domain.building.entity.UnitStatus;
 import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.building.repository.OwnerRepository;
 import com.premis.domain.building.repository.UnitRepository;
+import com.premis.domain.contract.dto.UnitLease;
 import com.premis.domain.contract.service.ContractPeriodService;
 import com.premis.global.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
@@ -28,7 +33,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -41,6 +48,13 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class BuildingServiceTest {
+
+    private static final UnitLease LEASED =
+            new UnitLease(UnitStatus.LEASED, LocalDate.of(2027, 1, 31), true, null, null);
+    private static final UnitLease PENDING =
+            new UnitLease(UnitStatus.PENDING_APPROVAL, null, false, LocalDate.of(2026, 12, 1), 21L);
+    private static final UnitLease VACANT =
+            new UnitLease(UnitStatus.VACANT, null, false, LocalDate.of(2026, 12, 1), 21L);
 
     @Mock
     private BuildingRepository buildingRepository;
@@ -142,6 +156,33 @@ class BuildingServiceTest {
         verifyNoInteractions(buildingRepository, unitRepository);
     }
 
+    @Test
+    @DisplayName("스태킹 플랜은 높은 층부터 묶고 승인 대기도 공실로 세며 사용 중지한 호실은 뺀다")
+    void buildsStackingPlan() {
+        Building building = building(1L, "강남구");
+        Unit leased = unit(10L, building, 2);
+        Unit pending = unit(11L, building, 1);
+        Unit vacant = unit(12L, building, 1);
+        Unit inactive = unit(13L, building, 1);
+        inactive.changeActive(false);
+        when(buildingRepository.findById(1L)).thenReturn(Optional.of(building));
+        when(unitRepository.findByBuildingIdOrderByFloorDescUnitNoAsc(1L))
+                .thenReturn(List.of(leased, pending, vacant, inactive));
+        when(contractPeriodService.findBaseDate(null)).thenReturn(LocalDate.of(2026, 12, 21));
+        when(contractPeriodService.findUnitLeases(List.of(leased, pending, vacant), LocalDate.of(2026, 12, 21)))
+                .thenReturn(Map.of(10L, LEASED, 11L, PENDING, 12L, VACANT));
+
+        StackingResponse response = buildingService.getStacking(1L, null);
+
+        assertThat(response.unitCount()).isEqualTo(3);
+        assertThat(response.vacantCount()).isEqualTo(2);
+        assertThat(response.floors()).extracting(StackingFloor::floor).containsExactly(2, 1);
+        assertThat(response.floors().getFirst().units()).singleElement()
+                .satisfies(unit -> assertThat(unit.expiring()).isTrue());
+        assertThat(response.floors().getLast().units()).extracting(StackingUnit::leaseStatus)
+                .containsExactly(UnitStatus.PENDING_APPROVAL, UnitStatus.VACANT);
+    }
+
     // 건물을 등록하고 Repository에 넘어간 호실 목록을 꺼낸다
     private List<Unit> createAndGetUnits(BuildingCreateRequest request) {
         when(ownerRepository.findById(1L)).thenReturn(Optional.of(mock(Owner.class)));
@@ -166,7 +207,11 @@ class BuildingServiceTest {
     }
 
     private Unit unit(Long id, Building building) {
-        Unit unit = new Unit(building, "호실" + id, 1, new BigDecimal("66.00"), BigDecimal.ZERO);
+        return unit(id, building, 1);
+    }
+
+    private Unit unit(Long id, Building building, int floor) {
+        Unit unit = new Unit(building, "호실" + id, floor, new BigDecimal("66.00"), BigDecimal.ZERO);
         ReflectionTestUtils.setField(unit, "id", id);
         return unit;
     }
