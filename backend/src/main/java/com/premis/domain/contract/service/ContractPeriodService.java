@@ -51,14 +51,6 @@ public class ContractPeriodService {
         this.tenantRepository = tenantRepository;
     }
 
-    // 오늘 임대 중인 호실 번호
-    public Set<Long> findLeasedUnitIds(Collection<Long> unitIds) {
-        if (unitIds.isEmpty()) {
-            return Set.of();
-        }
-        return contractTermRepository.findLeasedUnitIds(unitIds, LocalDate.now(SEOUL));
-    }
-
     // 종료일이 오늘이거나 오늘보다 뒤인 계약이 있으면 true (진행 중, 시작 전 모두 포함)
     public boolean hasOpenContract(Collection<Long> unitIds) {
         return !unitIds.isEmpty()

@@ -3,7 +3,7 @@ package com.premis.domain.building.controller;
 
 /*
  * 1217_김주형_건물·소유주 API 생성 (API-15~19, 26)
- * 1222_김주형_건물 등록 요청·응답 교체 (API-17 호실 자동 생성), 스태킹 플랜 추가 (API-20)
+ * 1222_김주형_건물 등록 요청·응답 교체 (API-17 호실 자동 생성), 스태킹 플랜 추가 (API-20), 즐겨찾기 조건 추가 (API-15)
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
@@ -22,6 +22,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,10 +51,13 @@ public class BuildingController {
     public ApiResponse<BuildingListResponse> getBuildings(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String district,
+            @RequestParam(defaultValue = "false") boolean favoriteOnly,
             @RequestParam(required = false) Boolean isActive,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return ApiResponse.ok(buildingService.getBuildings(keyword, district,isActive, page, size));
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        return ApiResponse.ok(buildingService.getBuildings(keyword, district, favoriteOnly, isActive,
+                page, size, jwt.getSubject()));
     }
 
     @GetMapping("/api/buildings/{buildingId}")

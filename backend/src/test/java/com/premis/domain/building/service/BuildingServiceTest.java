@@ -2,12 +2,13 @@ package com.premis.domain.building.service;
 
 /*
  * 1217_김주형_건물 공실 수·구별 요약·사용 중지 규칙 테스트 생성
- * 1222_김주형_호실 자동 생성, 스태킹 플랜 테스트 추가
+ * 1222_김주형_호실 자동 생성, 스태킹 플랜, 즐겨찾기·만기 예정 수 테스트 추가
  */
 
 import com.premis.domain.building.dto.BuildingCreateRequest;
 import com.premis.domain.building.dto.BuildingCreateResponse;
 import com.premis.domain.building.dto.BuildingListResponse;
+import com.premis.domain.building.dto.BuildingResponse;
 import com.premis.domain.building.dto.DistrictSummary;
 import com.premis.domain.building.dto.StackingFloor;
 import com.premis.domain.building.dto.StackingResponse;
@@ -64,6 +65,8 @@ class BuildingServiceTest {
     private UnitRepository unitRepository;
     @Mock
     private ContractPeriodService contractPeriodService;
+    @Mock
+    private FavoriteBuildingService favoriteBuildingService;
     @Captor
     private ArgumentCaptor<List<Unit>> savedUnits;
     @InjectMocks
@@ -76,11 +79,12 @@ class BuildingServiceTest {
         Building second = building(2L, "강남구");
         Building third = building(3L, null);
         when(buildingRepository.search("", null, null)).thenReturn(List.of(first, second, third));
-        when(unitRepository.findByBuildingIdInAndActiveTrue(List.of(1L, 2L, 3L)))
-                .thenReturn(List.of(unit(10L, first), unit(11L, first), unit(12L, second)));
-        when(contractPeriodService.findLeasedUnitIds(List.of(10L, 11L, 12L))).thenReturn(Set.of(10L));
+        List<Unit> units = List.of(unit(10L, first), unit(11L, first), unit(12L, second));
+        when(unitRepository.findByBuildingIdInAndActiveTrue(List.of(1L, 2L, 3L))).thenReturn(units);
+        when(contractPeriodService.findUnitLeases(units))
+                .thenReturn(Map.of(10L, LEASED, 11L, PENDING, 12L, VACANT));
 
-        BuildingListResponse response = buildingService.getBuildings(null, " ", null, 1, 2);
+        BuildingListResponse response = buildingService.getBuildings(null, " ", false, null, 1, 2, "sub-5");
 
         assertThat(response.content()).extracting("id").containsExactly(3L);
         assertThat(response.totalElements()).isEqualTo(3);
@@ -88,6 +92,24 @@ class BuildingServiceTest {
         assertThat(response.summary()).containsExactly(
                 new DistrictSummary("강남구", 2, 3, 2),
                 new DistrictSummary("미지정", 1, 0, 0));
+    }
+
+    @Test
+    @DisplayName("즐겨찾기만 보면 내 즐겨찾기 건물만 나오고 공실 수와 만기 예정 수를 센다")
+    void getsOnlyFavoriteBuildings() {
+        Building first = building(1L, "강남구");
+        Building second = building(2L, "강남구");
+        List<Unit> units = List.of(unit(10L, second), unit(11L, second), unit(12L, second));
+        when(buildingRepository.search("", null, null)).thenReturn(List.of(first, second));
+        when(favoriteBuildingService.findBuildingIds("sub-5")).thenReturn(Set.of(2L));
+        when(unitRepository.findByBuildingIdInAndActiveTrue(List.of(2L))).thenReturn(units);
+        when(contractPeriodService.findUnitLeases(units))
+                .thenReturn(Map.of(10L, LEASED, 11L, PENDING, 12L, VACANT));
+        BuildingResponse expected = new BuildingResponse(2L, "건물2", "서울", "강남구", true, 3, 2, 1);
+
+        assertThat(buildingService.getBuildings(null, null, true, null, 0, 20, "sub-5").content())
+                .containsExactly(expected);
+        assertThat(buildingService.getFavoriteBuildings("sub-5")).containsExactly(expected);
     }
 
     @Test

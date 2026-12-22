@@ -2,7 +2,7 @@ package com.premis.domain.building.service;
 
 /*
  * 1217_김주형_건물 등록·조회·수정·사용 중지, 소유주 목록 생성
- * 1222_김주형_건물 등록 때 호실 자동 생성, 스태킹 플랜 추가
+ * 1222_김주형_건물 등록 때 호실 자동 생성, 스태킹 플랜, 즐겨찾기·만기 예정 수 추가
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
@@ -36,6 +36,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,21 +54,28 @@ public class BuildingService {
     private final OwnerRepository ownerRepository;
     private final UnitRepository unitRepository;
     private final ContractPeriodService contractPeriodService;
+    private final FavoriteBuildingService favoriteBuildingService;
 
     public BuildingService(BuildingRepository buildingRepository,
                            OwnerRepository ownerRepository,
                            UnitRepository unitRepository,
-                           ContractPeriodService contractPeriodService) {
+                           ContractPeriodService contractPeriodService,
+                           FavoriteBuildingService favoriteBuildingService) {
         this.buildingRepository = buildingRepository;
         this.ownerRepository = ownerRepository;
         this.unitRepository = unitRepository;
         this.contractPeriodService = contractPeriodService;
+        this.favoriteBuildingService = favoriteBuildingService;
     }
 
-    public BuildingListResponse getBuildings(String keyword, String district, Boolean active, int page, int size) {
+    public BuildingListResponse getBuildings(String keyword, String district, boolean favoriteOnly, Boolean active,
+                                             int page, int size, String keycloakSub) {
         // 구별 요약에 전체 건물이 필요해서 모두 조회한 뒤 요청한 페이지만 잘라 보낸다
         List<Building> buildings = buildingRepository.search(
                 keyword == null ? "" : keyword.trim(), blankToNull(district), active);
+        if (favoriteOnly) {
+            buildings = onlyFavorites(buildings, keycloakSub);
+        }
         List<BuildingResponse> rows = countUnits(buildings);
 
         List<BuildingResponse> content = rows.stream().skip((long) page * size).limit(size).toList();
@@ -75,10 +83,14 @@ public class BuildingService {
         return new BuildingListResponse(content, page, size, rows.size(), totalPages, summarize(rows));
     }
 
+    public List<BuildingResponse> getFavoriteBuildings(String keycloakSub) {
+        return countUnits(onlyFavorites(buildingRepository.search("", null, null), keycloakSub));
+    }
+
     public BuildingDetailResponse getBuilding(Long buildingId) {
         Building building = findBuilding(buildingId);
         List<Unit> units = unitRepository.findByBuildingIdInAndActiveTrue(List.of(buildingId));
-        Set<Long> leasedUnitIds = contractPeriodService.findLeasedUnitIds(unitIds(units));
+        Map<Long, UnitLease> leases = contractPeriodService.findUnitLeases(units);
 
         Integer floorMin = units.stream().map(Unit::getFloor).min(Comparator.naturalOrder()).orElse(null);
         Integer floorMax = units.stream().map(Unit::getFloor).max(Comparator.naturalOrder()).orElse(null);
@@ -86,7 +98,7 @@ public class BuildingService {
 
         return new BuildingDetailResponse(building.getId(), building.getOwner().getId(),
                 building.getOwner().getName(), building.getName(), building.getAddress(), building.getDistrict(),
-                building.isActive(), floorMin, floorMax, totalArea, units.size(), countVacant(units, leasedUnitIds));
+                building.isActive(), floorMin, floorMax, totalArea, units.size(), countVacant(leases.values()));
     }
 
     public StackingResponse getStacking(Long buildingId, YearMonth baseMonth) {
@@ -107,11 +119,8 @@ public class BuildingService {
                 .map(entry -> new StackingFloor(entry.getKey(), entry.getValue()))
                 .toList();
 
-        // 승인 대기 호실도 공실로 센다
-        int vacantCount = (int) leases.values().stream()
-                .filter(lease -> lease.leaseStatus() != UnitStatus.LEASED)
-                .count();
-        return new StackingResponse(building.getId(), building.getName(), units.size(), vacantCount, floors);
+        return new StackingResponse(building.getId(), building.getName(), units.size(),
+                countVacant(leases.values()), floors);
     }
 
     @Transactional
@@ -178,18 +187,25 @@ public class BuildingService {
         return units;
     }
 
-    // 건물마다 사용 중인 호실 수와 공실 수를 센다
+    private List<Building> onlyFavorites(List<Building> buildings, String keycloakSub) {
+        Set<Long> favoriteIds = favoriteBuildingService.findBuildingIds(keycloakSub);
+        return buildings.stream().filter(building -> favoriteIds.contains(building.getId())).toList();
+    }
+
+    // 건물마다 사용 중인 호실 수, 공실 수, 만기 예정 수를 센다
     private List<BuildingResponse> countUnits(List<Building> buildings) {
         List<Long> buildingIds = buildings.stream().map(Building::getId).toList();
         List<Unit> units = unitRepository.findByBuildingIdInAndActiveTrue(buildingIds);
-        Set<Long> leasedUnitIds = contractPeriodService.findLeasedUnitIds(unitIds(units));
+        Map<Long, UnitLease> leases = contractPeriodService.findUnitLeases(units);
 
         Map<Long, List<Unit>> unitsByBuilding = units.stream()
                 .collect(Collectors.groupingBy(unit -> unit.getBuilding().getId()));
 
         return buildings.stream().map(building -> {
             List<Unit> buildingUnits = unitsByBuilding.getOrDefault(building.getId(), List.of());
-            return BuildingResponse.of(building, buildingUnits.size(), countVacant(buildingUnits, leasedUnitIds));
+            List<UnitLease> buildingLeases = buildingUnits.stream().map(unit -> leases.get(unit.getId())).toList();
+            int expiringCount = (int) buildingLeases.stream().filter(UnitLease::expiring).count();
+            return BuildingResponse.of(building, buildingUnits.size(), countVacant(buildingLeases), expiringCount);
         }).toList();
     }
 
@@ -204,8 +220,9 @@ public class BuildingService {
                 .toList();
     }
 
-    private int countVacant(List<Unit> units, Set<Long> leasedUnitIds) {
-        return (int) units.stream().filter(unit -> !leasedUnitIds.contains(unit.getId())).count();
+    // 승인 대기 호실도 공실로 센다
+    private int countVacant(Collection<UnitLease> leases) {
+        return (int) leases.stream().filter(lease -> lease.leaseStatus() != UnitStatus.LEASED).count();
     }
 
     private List<Long> unitIds(List<Unit> units) {
