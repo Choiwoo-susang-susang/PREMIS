@@ -2,9 +2,12 @@ package com.premis.domain.building.service;
 
 /*
  * 1217_김주형_건물 등록·조회·수정·사용 중지, 소유주 목록 생성
+ * 1222_김주형_건물 등록 때 호실 자동 생성 추가
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
+import com.premis.domain.building.dto.BuildingCreateRequest;
+import com.premis.domain.building.dto.BuildingCreateResponse;
 import com.premis.domain.building.dto.BuildingDetailResponse;
 import com.premis.domain.building.dto.BuildingListResponse;
 import com.premis.domain.building.dto.BuildingResponse;
@@ -25,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -78,11 +82,16 @@ public class BuildingService {
     }
 
     @Transactional
-    public IdResponse createBuilding(BuildingSaveRequest request) {
+    public BuildingCreateResponse createBuilding(BuildingCreateRequest request) {
+        checkUnitInput(request);
         Owner owner = findOwner(request.ownerId());
         Building building = new Building(owner, request.name().trim(), request.address().trim(),
                 blankToNull(request.district()));
-        return new IdResponse(buildingRepository.save(building).getId());
+        buildingRepository.save(building);
+
+        List<Unit> units = createUnits(building, request);
+        unitRepository.saveAll(units);
+        return new BuildingCreateResponse(building.getId(), units.size());
     }
 
     @Transactional
@@ -109,6 +118,30 @@ public class BuildingService {
 
     public List<OwnerResponse> getOwners(Boolean active) {
         return ownerRepository.search(active).stream().map(OwnerResponse::from).toList();
+    }
+    // 층수, 층당 호실 수, 호실 면적은 셋 다 있거나 셋 다 비어 있어야 한다
+    private void checkUnitInput(BuildingCreateRequest request) {
+        boolean allEmpty = request.floors() == null && request.unitsPerFloor() == null && request.unitArea() == null;
+        boolean allFilled = request.floors() != null && request.unitsPerFloor() != null && request.unitArea() != null;
+        if (!allEmpty && !allFilled) {
+            throw new BusinessException(ErrorCode.INCOMPLETE_UNIT_INPUT);
+        }
+    }
+
+    // 1층부터 층마다 호실을 만든다. 호실 번호는 층 + 두 자리 순번 (302, 1001)
+    private List<Unit> createUnits(Building building, BuildingCreateRequest request) {
+        List<Unit> units = new ArrayList<>();
+        if (request.floors() == null) {
+            return units;
+        }
+        BigDecimal targetRent = request.defaultTargetRent() == null ? BigDecimal.ZERO : request.defaultTargetRent();
+        for (int floor = 1; floor <= request.floors(); floor++) {
+            for (int number = 1; number <= request.unitsPerFloor(); number++) {
+                String unitNo = String.format("%d%02d", floor, number);
+                units.add(new Unit(building, unitNo, floor, request.unitArea(), targetRent));
+            }
+        }
+        return units;
     }
 
     // 건물마다 사용 중인 호실 수와 공실 수를 센다

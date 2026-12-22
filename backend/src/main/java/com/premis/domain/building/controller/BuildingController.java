@@ -3,10 +3,13 @@ package com.premis.domain.building.controller;
 
 /*
  * 1217_김주형_건물·소유주 API 생성 (API-15~19, 26)
+ * 1222_김주형_건물 등록 요청·응답 교체 (API-17 호실 자동 생성)
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
 import com.premis.domain.building.dto.ActiveUpdateRequest;
+import com.premis.domain.building.dto.BuildingCreateRequest;
+import com.premis.domain.building.dto.BuildingCreateResponse;
 import com.premis.domain.building.dto.BuildingDetailResponse;
 import com.premis.domain.building.dto.BuildingListResponse;
 import com.premis.domain.building.dto.BuildingSaveRequest;
@@ -57,7 +60,7 @@ public class BuildingController {
 
     @PostMapping("/api/buildings")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<IdResponse> createBuilding(@Valid @RequestBody BuildingSaveRequest request) {
+    public ApiResponse<BuildingCreateResponse> createBuilding(@Valid @RequestBody BuildingCreateRequest request) {
         return ApiResponse.ok(buildingService.createBuilding(request));
     }
     

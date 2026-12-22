@@ -2,12 +2,15 @@ package com.premis.domain.building.service;
 
 /*
  * 1217_김주형_건물 공실 수·구별 요약·사용 중지 규칙 테스트 생성
+ * 1222_김주형_호실 자동 생성 테스트 추가
  */
 
+import com.premis.domain.building.dto.BuildingCreateRequest;
+import com.premis.domain.building.dto.BuildingCreateResponse;
 import com.premis.domain.building.dto.BuildingListResponse;
-import com.premis.domain.building.dto.BuildingSaveRequest;
 import com.premis.domain.building.dto.DistrictSummary;
 import com.premis.domain.building.entity.Building;
+import com.premis.domain.building.entity.Owner;
 import com.premis.domain.building.entity.Unit;
 import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.building.repository.OwnerRepository;
@@ -17,6 +20,8 @@ import com.premis.global.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -29,6 +34,9 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,6 +50,8 @@ class BuildingServiceTest {
     private UnitRepository unitRepository;
     @Mock
     private ContractPeriodService contractPeriodService;
+    @Captor
+    private ArgumentCaptor<List<Unit>> savedUnits;
     @InjectMocks
     private BuildingService buildingService;
 
@@ -84,9 +94,69 @@ class BuildingServiceTest {
     void rejectsUnknownOwner() {
         when(ownerRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> buildingService.createBuilding(new BuildingSaveRequest("가람타워", "서울", null, 99L)))
+        assertThatThrownBy(() -> buildingService.createBuilding(request(99L, null, null, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("소유주를 찾을 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("층마다 층당 호실 수만큼 호실을 만들고 기본 목표 임대료를 넣는다")
+    void createsUnitsWithBuilding() {
+        List<Unit> units = createAndGetUnits(request(1L, 10, 2, new BigDecimal("66.00"), new BigDecimal("2000000")));
+
+        assertThat(units).hasSize(20);
+        assertThat(units).extracting(Unit::getUnitNo).startsWith("101", "102", "201").endsWith("1001", "1002");
+        assertThat(units).extracting(Unit::getFloor).startsWith(1, 1, 2).endsWith(10, 10);
+        assertThat(units).allSatisfy(unit -> {
+            assertThat(unit.getArea()).isEqualByComparingTo("66.00");
+            assertThat(unit.getTargetRent()).isEqualByComparingTo("2000000");
+        });
+    }
+
+    @Test
+    @DisplayName("기본 목표 임대료를 비우면 0으로 만든다")
+    void createsUnitsWithZeroTargetRent() {
+        List<Unit> units = createAndGetUnits(request(1L, 1, 1, new BigDecimal("66.00"), null));
+
+        assertThat(units).singleElement()
+                .satisfies(unit -> assertThat(unit.getTargetRent()).isEqualByComparingTo("0"));
+    }
+
+    @Test
+    @DisplayName("호실 생성 값을 모두 비우면 건물만 등록한다")
+    void createsBuildingOnly() {
+        assertThat(createAndGetUnits(request(1L, null, null, null, null))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("호실 생성 값을 일부만 보내면 아무것도 저장하지 않고 막는다")
+    void rejectsIncompleteUnitInput() {
+        BigDecimal area = new BigDecimal("66.00");
+        List<BuildingCreateRequest> requests = List.of(request(1L, 3, null, null, null),
+                request(1L, 3, 4, null, null), request(1L, null, 4, area, null), request(1L, 3, null, area, null));
+
+        assertThat(requests).allSatisfy(request ->
+                assertThatThrownBy(() -> buildingService.createBuilding(request))
+                        .isInstanceOf(BusinessException.class)
+                        .hasMessage("층수, 층당 호실 수, 호실 면적은 함께 입력해 주세요."));
+        verifyNoInteractions(buildingRepository, unitRepository);
+    }
+
+    // 건물을 등록하고 Repository에 넘어간 호실 목록을 꺼낸다
+    private List<Unit> createAndGetUnits(BuildingCreateRequest request) {
+        when(ownerRepository.findById(1L)).thenReturn(Optional.of(mock(Owner.class)));
+
+        BuildingCreateResponse response = buildingService.createBuilding(request);
+
+        verify(unitRepository).saveAll(savedUnits.capture());
+        assertThat(response.unitCount()).isEqualTo(savedUnits.getValue().size());
+        return savedUnits.getValue();
+    }
+
+    private BuildingCreateRequest request(Long ownerId, Integer floors, Integer unitsPerFloor,
+                                          BigDecimal unitArea, BigDecimal defaultTargetRent) {
+        return new BuildingCreateRequest("가람타워", "서울", null, ownerId,
+                floors, unitsPerFloor, unitArea, defaultTargetRent);
     }
 
     private Building building(Long id, String district) {
