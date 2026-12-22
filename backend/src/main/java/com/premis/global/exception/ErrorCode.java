@@ -2,6 +2,7 @@ package com.premis.global.exception;
 
 /*
  * 1217_김주형_공통·건물·호실 오류 코드 추가
+ * 1222_김주형_호실 자동 생성 값 누락 오류 코드 추가
  * 1222_백종민_결재 오류 코드 추가
  */
 
@@ -17,7 +18,8 @@ public enum ErrorCode {
     OWNER_NOT_FOUND(HttpStatus.NOT_FOUND,  "소유주를 찾을 수 없습니다."),
     BUILDING_NOT_FOUND(HttpStatus.NOT_FOUND,  "해당 건물을 찾을 수 없습니다."),
     UNIT_NOT_FOUND(HttpStatus.NOT_FOUND,  "해당 호실을 찾을 수 없습니다."),
-    INVALID_FLOOR(HttpStatus.BAD_REQUEST,  "0층은 입력할 수 없습니다. 지하는 -1부터 입력해주세요."),
+    INVALID_FLOOR(HttpStatus.BAD_REQUEST,  "0층은 입력할 수 없습니다. 지하는 -1부터 입력해 주세요."),
+    INCOMPLETE_UNIT_INPUT(HttpStatus.BAD_REQUEST, "층수, 층당 호실 수, 호실 면적은 함께 입력해 주세요."),
     DUPLICATE_UNIT_NO(HttpStatus.CONFLICT,  "같은 건물에 이미 있는 호실 번호입니다."),
     UNIT_HAS_CONTRACT(HttpStatus.CONFLICT,  "진행 중이거나 시작 전인 계약이 있어 사용을 중지할 수 없습니다."),
 

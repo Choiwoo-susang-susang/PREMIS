@@ -2,11 +2,13 @@ package com.premis.domain.building.controller;
 
 /*
  * 1217_김주형_호실 API 생성 (API-21, 22, 24, 25)
+ * 1222_김주형_호실 상세 API 추가 (API-23)
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
 import com.premis.domain.building.dto.ActiveUpdateRequest;
 import com.premis.domain.building.dto.IdResponse;
+import com.premis.domain.building.dto.UnitDetailResponse;
 import com.premis.domain.building.dto.UnitResponse;
 import com.premis.domain.building.dto.UnitSaveRequest;
 import com.premis.domain.building.entity.UnitStatus;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.YearMonth;
 import java.util.List;
 
 // 접근 권한은 ApiPermissions에서 관리한다 (조회: 경영진·PM·회계, 등록·수정·사용 중지: PM)
@@ -40,8 +43,15 @@ public class UnitController {
     public ApiResponse<List<UnitResponse>> getUnits(@PathVariable Long buildingId,
                                                     @RequestParam(required = false) Integer floor,
                                                     @RequestParam(required = false) UnitStatus status,
-                                                    @RequestParam(required = false) Boolean isActive) {
-        return ApiResponse.ok(unitService.getUnits(buildingId, floor, status, isActive));
+                                                    @RequestParam(required = false) Boolean isActive,
+                                                    @RequestParam(required = false) YearMonth baseMonth) {
+        return ApiResponse.ok(unitService.getUnits(buildingId, floor, status, isActive, baseMonth));
+    }
+
+    @GetMapping("/api/units/{unitId}")
+    public ApiResponse<UnitDetailResponse> getUnit(@PathVariable Long unitId,
+                                                   @RequestParam(required = false) YearMonth baseMonth) {
+        return ApiResponse.ok(unitService.getUnit(unitId, baseMonth));
     }
 
     @PostMapping("/api/buildings/{buildingId}/units")
