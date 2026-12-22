@@ -1,5 +1,12 @@
 package com.premis.global.security;
 
+/*
+ * 1217_이관용_역할에 따라서 api 접근 권한을 테스트하는 테스트 코드
+ * 1222_이관용_수정된 api 맞게 api 추가 및 접근 권한 변경
+ */
+
+
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -44,7 +51,7 @@ class SecurityConfigTest extends SecurityMvcSupport {
     @MockitoBean
     private UserAccountRepository userAccountRepository;
 
-    // D-08 v1.3 기준. API-09 이관용 파일은 관리자도 업로드할 수 있다.
+    // D-08 v1.4 기준. API-09 이관용 파일은 관리자만 업로드할 수 있다.
     @ParameterizedTest(name = "{0} {1} {2} {3}")
     @CsvFileSource(resources = "/fixtures/api-permissions.csv", numLinesToSkip = 1)
     void enforcesApiPermissions(String id, String method, String url, String type, String allowed) throws Exception {
