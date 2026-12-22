@@ -2,7 +2,7 @@ package com.premis.domain.building.controller;
 
 /*
  * 1217_김주형_호실 API 입력 검사와 응답 형식 테스트 생성
- * 1222_김주형_목표 임대료 음수 검사 테스트 추가
+ * 1222_김주형_목표 임대료 음수 검사, 없는 호실 상세, 기준월 테스트 추가
  */
 
 import com.premis.domain.building.dto.IdResponse;
@@ -23,6 +23,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import java.time.YearMonth;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -91,6 +93,27 @@ class UnitControllerTest {
                         .content("{\"unitNo\":\"101\",\"floor\":1,\"area\":66}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("같은 건물에 이미 있는 호실 번호입니다."));
+    }
+
+    @Test
+    @DisplayName("없는 호실의 상세를 조회하면 404를 돌려준다")
+    void returnsNotFound() throws Exception {
+        when(unitService.getUnit(99L, null)).thenThrow(new BusinessException(ErrorCode.UNIT_NOT_FOUND));
+
+        mockMvc.perform(get("/api/units/99").with(role("PM")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("해당 호실을 찾을 수 없습니다."));
+    }
+
+    @Test
+    @DisplayName("기준월은 2026-11 형식으로 받고 형식이 틀리면 400을 돌려준다")
+    void acceptsBaseMonth() throws Exception {
+        mockMvc.perform(get("/api/units/10").param("baseMonth", "2026-11").with(role("PM")))
+                .andExpect(status().isOk());
+        verify(unitService).getUnit(10L, YearMonth.of(2026, 11));
+
+        mockMvc.perform(get("/api/units/10").param("baseMonth", "2026-13").with(role("PM")))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

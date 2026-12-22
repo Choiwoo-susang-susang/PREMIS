@@ -28,5 +28,7 @@ public interface ContractTermRepository extends JpaRepository<ContractTerm, Long
 
     List<ContractTerm> findByUnitIdIn(Collection<Long> unitIds);
 
+    List<ContractTerm> findByContractIdOrderByStartDateAsc(Long contractId);
+
     boolean existsByUnitIdInAndEndDateGreaterThanEqual(Collection<Long> unitIds, LocalDate date);
 }

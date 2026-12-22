@@ -2,19 +2,26 @@ package com.premis.domain.contract.service;
 
 /*
  * 1217_김주형_호실의 임대 여부 확인 생성
- * 1222_김주형_임대 상태·공실 일수·만기 예정 계산 추가
+ * 1222_김주형_임대 상태·공실 일수·만기 예정 계산, 진행 중인 계약 조회, 기준월 추가
  */
 
 import com.premis.domain.building.entity.Unit;
 import com.premis.domain.building.entity.UnitStatus;
+import com.premis.domain.contract.dto.UnitContract;
 import com.premis.domain.contract.dto.UnitLease;
+import com.premis.domain.contract.entity.Contract;
 import com.premis.domain.contract.entity.ContractTerm;
 import com.premis.domain.contract.repository.ContractRepository;
 import com.premis.domain.contract.repository.ContractTermRepository;
+import com.premis.domain.tenant.entity.Tenant;
+import com.premis.domain.tenant.repository.TenantRepository;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
@@ -34,14 +41,17 @@ public class ContractPeriodService {
 
     private final ContractTermRepository contractTermRepository;
     private final ContractRepository contractRepository;
+    private final TenantRepository tenantRepository;
 
     public ContractPeriodService(ContractTermRepository contractTermRepository,
-                                 ContractRepository contractRepository) {
+                                 ContractRepository contractRepository,
+                                 TenantRepository tenantRepository) {
         this.contractTermRepository = contractTermRepository;
         this.contractRepository = contractRepository;
+        this.tenantRepository = tenantRepository;
     }
 
-    // 현재 임대 중인 호실 번호
+    // 오늘 임대 중인 호실 번호
     public Set<Long> findLeasedUnitIds(Collection<Long> unitIds) {
         if (unitIds.isEmpty()) {
             return Set.of();
@@ -55,12 +65,40 @@ public class ContractPeriodService {
                 && contractTermRepository.existsByUnitIdInAndEndDateGreaterThanEqual(unitIds, LocalDate.now(SEOUL));
     }
 
+    // 기준월을 비우거나 이번 달이면 오늘, 지난달이면 그 달 말일을 기준일로 쓴다
+    public LocalDate findBaseDate(YearMonth baseMonth) {
+        return findBaseDate(baseMonth, LocalDate.now(SEOUL));
+    }
+
+    LocalDate findBaseDate(YearMonth baseMonth, LocalDate today) {
+        YearMonth thisMonth = YearMonth.from(today);
+        if (baseMonth == null || baseMonth.equals(thisMonth)) {
+            return today;
+        }
+        if (baseMonth.isAfter(thisMonth)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        return baseMonth.atEndOfMonth();
+    }
+
+    // 기준일에 진행 중인 계약과 임차인. 진행 중인 계약이 없으면 null
+    public UnitContract findCurrentContract(Long unitId, LocalDate baseDate) {
+        Contract contract = contractRepository.findCurrentContract(unitId, baseDate).orElse(null);
+        if (contract == null) {
+            return null;
+        }
+        List<ContractTerm> terms = contractTermRepository.findByContractIdOrderByStartDateAsc(contract.getId());
+        String tenantName = tenantRepository.findById(contract.getTenantId()).map(Tenant::getCompanyName).orElse(null);
+        return new UnitContract(contract.getId(), terms.getFirst().getStartDate(), terms.getLast().getEndDate(),
+                contract.getTenantId(), tenantName);
+    }
+
     // 호실 번호별 임대 상태, 공실 일수, 만기 예정 여부 (오늘 기준)
     public Map<Long, UnitLease> findUnitLeases(List<Unit> units) {
         return findUnitLeases(units, LocalDate.now(SEOUL));
     }
 
-    Map<Long, UnitLease> findUnitLeases(List<Unit> units, LocalDate baseDate) {
+    public Map<Long, UnitLease> findUnitLeases(List<Unit> units, LocalDate baseDate) {
         if (units.isEmpty()) {
             return Map.of();
         }
@@ -108,6 +146,10 @@ public class ContractPeriodService {
         // 계약이 끝난 적이 없으면 호실을 등록한 날부터 공실로 본다
         if (lastEndDate == null) {
             LocalDate createdDate = LocalDate.ofInstant(unit.getCreatedAt(), SEOUL);
+            // 기준일보다 나중에 등록한 호실은 공실 시작일과 일수를 비운다
+            if (createdDate.isAfter(baseDate)) {
+                return new UnitLease(status, null, false, null, null);
+            }
             return new UnitLease(status, null, false, createdDate, ChronoUnit.DAYS.between(createdDate, baseDate));
         }
         return new UnitLease(status, null, false, lastEndDate.plusDays(1),

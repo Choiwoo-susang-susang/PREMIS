@@ -2,11 +2,12 @@ package com.premis.domain.building.service;
 
 /*
  * 1217_김주형_호실 등록·조회·수정·사용 중지 생성
- * 1222_김주형_목표 임대료 저장 추가
+ * 1222_김주형_목표 임대료 저장, 임대 상태·공실 일수, 호실 상세 추가
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
 import com.premis.domain.building.dto.IdResponse;
+import com.premis.domain.building.dto.UnitDetailResponse;
 import com.premis.domain.building.dto.UnitResponse;
 import com.premis.domain.building.dto.UnitSaveRequest;
 import com.premis.domain.building.entity.Building;
@@ -14,6 +15,7 @@ import com.premis.domain.building.entity.Unit;
 import com.premis.domain.building.entity.UnitStatus;
 import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.building.repository.UnitRepository;
+import com.premis.domain.contract.dto.UnitLease;
 import com.premis.domain.contract.service.ContractPeriodService;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
@@ -21,12 +23,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 @Service
 @Transactional(readOnly = true)
 public class UnitService {
+
+    // 사용 중지한 호실은 임대 상태를 계산하지 않는다
+    private static final UnitLease NO_LEASE = new UnitLease(null, null, false, null, null);
 
     private final UnitRepository unitRepository;
     private final BuildingRepository buildingRepository;
@@ -41,17 +48,26 @@ public class UnitService {
     }
 
     // 조건이 null이면 그 조건은 검사하지 않는다
-    public List<UnitResponse> getUnits(Long buildingId, Integer floor, UnitStatus status, Boolean active) {
+    public List<UnitResponse> getUnits(Long buildingId, Integer floor, UnitStatus status, Boolean active,
+                                       YearMonth baseMonth) {
         findBuilding(buildingId);
         List<Unit> units = unitRepository.findByBuildingIdOrderByFloorDescUnitNoAsc(buildingId);
-        Set<Long> leasedUnitIds = contractPeriodService.findLeasedUnitIds(units.stream().map(Unit::getId).toList());
+        LocalDate baseDate = contractPeriodService.findBaseDate(baseMonth);
+        Map<Long, UnitLease> leases = contractPeriodService.findUnitLeases(units, baseDate);
 
         return units.stream()
                 .filter(unit -> floor == null || unit.getFloor() == floor)
                 .filter(unit -> active == null || unit.isActive() == active)
-                .map(unit -> UnitResponse.of(unit, statusOf(unit, leasedUnitIds)))
-                .filter(unit -> status == null || unit.status() == status)
+                .map(unit -> UnitResponse.of(unit, leaseOf(unit, leases)))
+                .filter(unit -> status == null || matchesStatus(unit.leaseStatus(), status))
                 .toList();
+    }
+
+    public UnitDetailResponse getUnit(Long unitId, YearMonth baseMonth) {
+        Unit unit = findUnit(unitId);
+        LocalDate baseDate = contractPeriodService.findBaseDate(baseMonth);
+        UnitLease lease = leaseOf(unit, contractPeriodService.findUnitLeases(List.of(unit), baseDate));
+        return UnitDetailResponse.of(unit, lease, contractPeriodService.findCurrentContract(unitId, baseDate));
     }
 
     @Transactional
@@ -103,11 +119,16 @@ public class UnitService {
         return amount == null ? BigDecimal.ZERO : amount;
     }
 
-    private UnitStatus statusOf(Unit unit, Set<Long> leasedUnitIds) {
-        if (!unit.isActive()) {
-            return null;
+    // 공실로 찾으면 승인 대기 호실도 함께 보여준다 (공실 수를 셀 때와 같은 기준)
+    private boolean matchesStatus(UnitStatus leaseStatus, UnitStatus status) {
+        if (status == UnitStatus.VACANT && leaseStatus == UnitStatus.PENDING_APPROVAL) {
+            return true;
         }
-        return leasedUnitIds.contains(unit.getId()) ? UnitStatus.LEASED : UnitStatus.VACANT;
+        return leaseStatus == status;
+    }
+
+    private UnitLease leaseOf(Unit unit, Map<Long, UnitLease> leases) {
+        return unit.isActive() ? leases.get(unit.getId()) : NO_LEASE;
     }
 
     private Building findBuilding(Long buildingId) {
