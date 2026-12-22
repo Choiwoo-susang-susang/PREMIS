@@ -5,6 +5,7 @@ package com.premis.domain.noi.service;
  1217_김암_공실률은 호실 수 기준으로 변경하고 점유율은 면적 기준으로 유지
  */
 
+import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.dto.NoiResponse;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,8 +24,10 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class NoiService {
 
+    // Lombok이 생성자를 만들고 Spring이 그 생성자에 저장소를 주입한다.
     private final BuildingMonthKpiRepository buildingMonthKpiRepository;
 
+    // 임대료와 관리비를 합한 수입에서 운영비를 차감해 순영업소득(NOI)을 구한다.
     public BigDecimal calculateNoi(
             BigDecimal rentalIncome,
             BigDecimal managementFee,
@@ -34,6 +38,7 @@ public class NoiService {
                 .subtract(operatingExpense);
     }
 
+    // 점유율 계산에서 0으로 나누거나 결과가 0~100% 범위를 벗어나는 입력을 막는다.
     private void validateArea(
             BigDecimal totalArea, BigDecimal occupiedArea
     ) {
@@ -52,6 +57,7 @@ public class NoiService {
         }
     }
 
+    // 공실률은 전체 호실 중 빈 호실의 비율이다. 백분율로 환산한 뒤 소수 둘째 자리까지 반올림한다.
     public BigDecimal calculateVacancyRate(int totalUnits, int vacantUnits) {
         if (totalUnits <= 0) {
             throw new IllegalArgumentException("전체 호실 수는 0보다 커야 합니다.");
@@ -65,6 +71,7 @@ public class NoiService {
                 .divide(BigDecimal.valueOf(totalUnits), 2, RoundingMode.HALF_UP);
     }
 
+    // 점유율은 면적 기준이므로 호실 수로 계산한 공실률과 더해도 100%가 아닐 수 있다.
     public BigDecimal calculateOccupancyRate(
             BigDecimal totalArea,
             BigDecimal occupiedArea
@@ -74,7 +81,7 @@ public class NoiService {
                 .multiply(BigDecimal.valueOf(100))
                 .divide(totalArea, 2, RoundingMode.HALF_UP);
     }
-    // noi 계산
+    // 당월 NOI에서 전월 NOI를 뺀다. 양수는 증가, 음수는 감소를 뜻한다.
     public BigDecimal calculateNoiChange(
             BigDecimal currentNoi,
             BigDecimal previousNoi
@@ -82,7 +89,7 @@ public class NoiService {
         return currentNoi.subtract(previousNoi);
     }
 
-    //
+    // 두 달 모두 운영비 등록이 확인돼야 비교할 수 있다. 등록한 금액이 0원이어도 비교 가능하다.
     public boolean isComparable(
             BuildingMonthKpi current,
             BuildingMonthKpi previous
@@ -90,6 +97,7 @@ public class NoiService {
         return current != null && previous != null && Boolean.TRUE.equals(current.getExpenseRegistered()) && Boolean.TRUE.equals(previous.getExpenseRegistered());
     }
 
+    // 건물과 월로 KPI 한 건을 찾는다. 해당 월의 자료가 필수인 조회에서 사용한다.
     @Transactional(readOnly = true)
     public BuildingMonthKpi getBuildingMonthKpi(
             Long buildingId,
@@ -102,6 +110,7 @@ public class NoiService {
         ));
     }
 
+    // 시작월과 종료월을 포함해 월순으로 조회한다. 두 월이 같으면 한 달만 조회하고 자료가 없으면 빈 목록을 반환한다.
     @Transactional(readOnly = true)
     public List<BuildingMonthKpi> getBuildingMonthKpis(
             Long buildingId,
@@ -115,39 +124,90 @@ public class NoiService {
                 .findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth);
     }
 
+    // 조회한 두 달의 NOI로 증감액을 직접 계산한다.
     @Transactional(readOnly = true)
     public Optional<BigDecimal> getNoiChange(
             Long buildingId,
             LocalDate month
     ) {
-        // 당월 kpi 조회
+        // 당월은 조회 대상이므로 자료가 없으면 여기서 예외가 발생한다.
         var currentMonthKpi = getBuildingMonthKpi(buildingId, month);
 
-        // 전월 kpi 조회
+        // 최초 집계 월에는 전월 자료가 없을 수 있어 저장소에서 직접 조회한다.
         var previousMonthKpi = buildingMonthKpiRepository.findByBuildingIdAndMonth(
                 buildingId,
                 month.minusMonths(1)
         ).orElse(null);
 
-        // 비교가능 여부 조회
+        // 비교할 수 없는 경우는 빈 Optional로, 두 달의 NOI가 같은 경우는 0원으로 구분한다.
         if (!isComparable(currentMonthKpi, previousMonthKpi)) {
             return Optional.empty();
         }
 
         return Optional.of(calculateNoiChange(currentMonthKpi.getNoi(), previousMonthKpi.getNoi()));
     }
+    // 공실률은 여기서 계산하고, 증감액과 비교 가능 여부는 DTO 변환 시 KPI에 저장된 값을 사용한다.
     @Transactional(readOnly = true)
     public NoiResponse getNoiResponse(
             Long buildingId,
             LocalDate month
     ) {
-        var kpi = getBuildingMonthKpi(buildingId, month);
+        return toNoiResponse(getBuildingMonthKpi(buildingId, month));
+    }
 
+    private NoiResponse toNoiResponse(BuildingMonthKpi kpi) {
         var vacancyRate = calculateVacancyRate(
                 kpi.getTotalUnits(),
                 kpi.getVacantUnits()
         );
         return NoiResponse.from(kpi, vacancyRate);
+    }
+
+
+    @Transactional(readOnly = true)
+    public List<NoiResponse> getKpis(
+            Long buildingId,
+            YearMonth fromMonth,
+            YearMonth toMonth
+    ) {
+        var startMonth = fromMonth.atDay(1);
+        var endMonth = toMonth.atDay(1);
+        List<BuildingMonthKpi> kpis;
+
+        if (startMonth.isAfter(endMonth)) {
+            throw new IllegalArgumentException("시작월은 종료월보다 이전이어야합니다.");
+        }
+
+        if (buildingId == null) {
+            kpis = buildingMonthKpiRepository.findAllByMonthBetweenOrderByMonthAsc(startMonth, endMonth);
+        } else {
+            kpis = buildingMonthKpiRepository.findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth);
+        }
+        return kpis.stream().map(this::toNoiResponse).toList();
+    }
+
+    public BuildingMonthKpi createMonthlyKpi(MonthlyKpiInput input) {
+        var noi = calculateNoi(
+                input.rentIncome(),
+                input.mgmtIncome(),
+                input.operatingExpense()
+        );
+        return BuildingMonthKpi.builder()
+                .buildingId(input.buildingId())
+                .month(input.month())
+                .rentIncome(input.rentIncome())
+                .mgmtIncome(input.mgmtIncome())
+                .otherIncome(input.otherIncome())
+                .operatingExpense(input.operatingExpense())
+                .noi(noi.add(input.otherIncome()))
+                .totalUnits(input.totalUnits())
+                .vacantUnits(input.vacantUnits())
+                .expenseRegistered(input.expenseRegistered())
+                .leasePayment(input.leasePayment())
+                .masterLeaseRegistered(input.masterLeaseRegistered())
+                .comparable(false)
+                .noiChange(null)
+                .build();
     }
 
 }
