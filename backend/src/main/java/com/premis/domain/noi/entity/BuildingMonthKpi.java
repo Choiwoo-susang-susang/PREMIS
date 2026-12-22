@@ -4,6 +4,7 @@ package com.premis.domain.noi.entity;
  1216_김암_건물별 월간 수입, 운영비, NOI와 호실 현황을 저장하는 JPA 엔티티 매핑
  */
 
+import com.premis.domain.noi.dto.MonthlyKpiInput;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -131,5 +132,24 @@ public class BuildingMonthKpi {
             throw new IllegalStateException("월별 KPI 저장에는 NOI와 등록된 계약의 지급액이 필요합니다.");
         }
         subleaseProfit = noi.subtract(leasePayment);
+    }
+
+    public void updateMonthlyKpi(
+            MonthlyKpiInput input,
+            BigDecimal recalculatedNoi
+    ) {
+        this.rentIncome = input.rentIncome();
+        this.mgmtIncome = input.mgmtIncome();
+        this.otherIncome = input.otherIncome();
+        this.operatingExpense = input.operatingExpense();
+        this.noi = recalculatedNoi;
+        this.totalUnits = input.totalUnits();
+        this.vacantUnits = input.vacantUnits();
+        this.expenseRegistered = input.expenseRegistered();
+        this.leasePayment = input.leasePayment();
+        this.masterLeaseRegistered = input.masterLeaseRegistered();
+        this.comparable = false;
+        this.noiChange = null;
+        this.subleaseProfit = null;
     }
 }

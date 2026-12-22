@@ -8,10 +8,12 @@ package com.premis.domain.noi.service;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
+import org.assertj.core.api.ObjectAssert;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -634,12 +636,7 @@ public class NoiServiceTest {
     @Test
     void createsMonthlyKpiFromInput() {
         // given
-        var input = new MonthlyKpiInput(
-                1L, LocalDate.of(2026, 1, 1),
-                BigDecimal.valueOf(10_000_000), BigDecimal.valueOf(2_000_000),
-                BigDecimal.valueOf(500_000), BigDecimal.valueOf(3_000_000),
-                10, 2, true, BigDecimal.valueOf(7_000_000), true
-        );
+        var input = monthlyKpiInput();
 
         // when
         var result = noiService.createMonthlyKpi(input);
@@ -662,5 +659,126 @@ public class NoiServiceTest {
         assertThat(result.getNoiChange()).isNull();
         assertThat(result.getId()).isNull();
         verifyNoInteractions(buildingMonthKpiRepository);
+    }
+
+    // 중복이 없으면 새 KPI를 한 번 저장하고 저장소가 반환한 객체를 그대로 돌려준다.
+    @Test
+    void savesMonthlyKpiSuccessfully() {
+        // given
+        var input = monthlyKpiInput();
+        var savedKpi = BuildingMonthKpi.builder()
+                .id(42L)
+                .buildingId(input.buildingId())
+                .month(input.month())
+                .noi(BigDecimal.valueOf(9_500_000))
+                .build();
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(false);
+        when(buildingMonthKpiRepository.save(any(BuildingMonthKpi.class))).thenReturn(savedKpi);
+
+        // when
+        var result = noiService.saveMonthlyKpi(input);
+
+        // then
+        assertThat(result).isSameAs(savedKpi);
+        verify(buildingMonthKpiRepository).existsByBuildingIdAndMonth(input.buildingId(), input.month());
+
+        // 실제로 save에 전달한 엔티티의 값도 확인한다.
+        var captor = ArgumentCaptor.forClass(BuildingMonthKpi.class);
+        verify(buildingMonthKpiRepository).save(captor.capture());
+        var kpi = captor.getValue();
+        assertThat(kpi.getId()).isNull();
+        assertThat(kpi.getBuildingId()).isEqualTo(input.buildingId());
+        assertThat(kpi.getMonth()).isEqualTo(input.month());
+        assertThat(kpi.getNoi()).isEqualByComparingTo("9500000");
+    }
+
+    // 같은 건물과 월의 KPI가 이미 있으면 예외를 던지고 저장하지 않는다.
+    @Test
+    void throwsExceptionWhenMonthlyKpiAlreadyExists() {
+        // given
+        var input = monthlyKpiInput();
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(true);
+
+        // when & then
+        assertThatThrownBy(() -> noiService.saveMonthlyKpi(input))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("이미 입력한 데이터입니다.");
+
+        verify(buildingMonthKpiRepository).existsByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
+
+    private MonthlyKpiInput monthlyKpiInput() {
+        return new MonthlyKpiInput(
+                1L, LocalDate.of(2026, 1, 1),
+                BigDecimal.valueOf(10_000_000), BigDecimal.valueOf(2_000_000),
+                BigDecimal.valueOf(500_000), BigDecimal.valueOf(3_000_000),
+                10, 2, true, BigDecimal.valueOf(7_000_000), true
+        );
+    }
+
+    // 기존 KPI의 식별 정보는 유지하고 금액과 호실 수를 갱신한 뒤 전월 비교 결과를 초기화한다.
+    @Test
+    void recalculatesMonthlyKpiSuccessfully() {
+        // given
+        var input = monthlyKpiInput();
+        var savedKpi = BuildingMonthKpi.builder()
+                .id(42L)
+                .buildingId(input.buildingId())
+                .month(input.month())
+                .rentIncome(BigDecimal.valueOf(8_000_000))
+                .mgmtIncome(BigDecimal.valueOf(1_000_000))
+                .otherIncome(BigDecimal.ZERO)
+                .operatingExpense(BigDecimal.valueOf(2_000_000))
+                .noi(BigDecimal.valueOf(7_000_000))
+                .totalUnits(8).vacantUnits(1)
+                .expenseRegistered(true)
+                .masterLeaseRegistered(true)
+                .leasePayment(BigDecimal.valueOf(6_000_000))
+                .subleaseProfit(BigDecimal.valueOf(1_000_000))
+                .comparable(true)
+                .noiChange(BigDecimal.valueOf(500_000))
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(Optional.of(savedKpi));
+
+        // when
+        var result = noiService.recalculateMonthlyKpi(input);
+
+        // then
+        assertThat(result).isSameAs(savedKpi);
+        assertThat(result.getId()).isEqualTo(42L);
+        assertThat(result.getBuildingId()).isEqualTo(input.buildingId());
+        assertThat(result.getMonth()).isEqualTo(input.month());
+        assertThat(result.getRentIncome()).isEqualByComparingTo(input.rentIncome());
+        assertThat(result.getMgmtIncome()).isEqualByComparingTo(input.mgmtIncome());
+        assertThat(result.getOtherIncome()).isEqualByComparingTo(input.otherIncome());
+        assertThat(result.getOperatingExpense()).isEqualByComparingTo(input.operatingExpense());
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        assertThat(result.getLeasePayment()).isEqualByComparingTo(input.leasePayment());
+        assertThat(result.getSubleaseProfit()).isEqualByComparingTo("2500000");
+        assertThat(result.getTotalUnits()).isEqualTo(input.totalUnits());
+        assertThat(result.getVacantUnits()).isEqualTo(input.vacantUnits());
+        assertThat(result.getComparable()).isFalse();
+        assertThat(result.getNoiChange()).isNull();
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
+
+    // 재집계할 월의 KPI가 없으면 새 행을 저장하지 않는다.
+    @Test
+    void rejectsRecalculationWhenKpiIsMissing() {
+        var input = monthlyKpiInput();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> noiService.recalculateMonthlyKpi(input))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("해당월의 KPI가 없습니다.");
+
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
     }
 }

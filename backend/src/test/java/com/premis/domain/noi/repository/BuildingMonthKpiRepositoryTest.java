@@ -4,6 +4,7 @@ package com.premis.domain.noi.repository;
  1217_김암_테스트 전용 DB에서 건물별 월간 KPI의 단건·월별·기간별 조회와 존재 여부 검증
  */
 
+import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
 import com.premis.domain.noi.service.NoiService;
@@ -26,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.properties.hibernate.hbm2ddl.create_namespaces=true",
         "spring.jpa.properties.hibernate.auto_quote_keyword=true"
 })
+@Import(NoiService.class)
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
 class BuildingMonthKpiRepositoryTest {
@@ -39,6 +42,9 @@ class BuildingMonthKpiRepositoryTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private NoiService noiService;
 
     @BeforeEach
     void setUp() {
@@ -146,6 +152,46 @@ class BuildingMonthKpiRepositoryTest {
         assertThat(row.getVacancyLoss()).isEqualByComparingTo("100");
         assertThat(row.getBreakevenOccupancy()).isEqualByComparingTo("72.35");
         assertThat(row.getTargetMissingUnits()).isEqualTo(1);
+    }
+
+    // 재집계 후 영속성 컨텍스트를 비우고 H2에서 기존 행의 변경 결과를 확인한다.
+    @Test
+    void updatesExistingKpiByDirtyChecking() {
+        var existing = repository.saveAndFlush(BuildingMonthKpi.builder()
+                .buildingId(3L).month(JANUARY)
+                .rentIncome(BigDecimal.valueOf(800)).operatingExpense(BigDecimal.valueOf(100))
+                .noi(BigDecimal.valueOf(700)).leasePayment(BigDecimal.valueOf(600))
+                .totalUnits(8).vacantUnits(1).expenseRegistered(true).masterLeaseRegistered(true)
+                .comparable(true).noiChange(BigDecimal.valueOf(50))
+                .build());
+        var id = existing.getId();
+        long countBefore = repository.count();
+        entityManager.clear();
+
+        var input = new MonthlyKpiInput(
+                3L, JANUARY, BigDecimal.valueOf(1000), BigDecimal.valueOf(200),
+                BigDecimal.valueOf(50), BigDecimal.valueOf(300),
+                10, 2, true, BigDecimal.valueOf(700), true
+        );
+        noiService.recalculateMonthlyKpi(input);
+        entityManager.flush();
+        entityManager.clear();
+
+        var updated = repository.findByBuildingIdAndMonth(3L, JANUARY).orElseThrow();
+        assertThat(updated.getId()).isEqualTo(id);
+        assertThat(repository.count()).isEqualTo(countBefore);
+        assertThat(updated.getNoi()).isEqualByComparingTo("950");
+        assertThat(updated.getLeasePayment()).isEqualByComparingTo("700");
+        assertThat(updated.getTotalUnits()).isEqualTo(10);
+        assertThat(updated.getVacantUnits()).isEqualTo(2);
+        assertThat(updated.getComparable()).isFalse();
+        assertThat(updated.getNoiChange()).isNull();
+
+        // getter의 계산 결과와 구분하기 위해 실제 저장된 전대차 이익 컬럼을 조회한다.
+        var storedProfit = (BigDecimal) entityManager.createNativeQuery(
+                "select sublease_profit from app.building_month_kpi where id = ?1", BigDecimal.class)
+                .setParameter(1, id).getSingleResult();
+        assertThat(storedProfit).isEqualByComparingTo("250");
     }
 
     private BuildingMonthKpi kpi(Long buildingId, LocalDate month) {
