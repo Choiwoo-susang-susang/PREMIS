@@ -2,7 +2,7 @@ package com.premis.global.security;
 
 /*
  * 1217_이관용_역할에 따라서 api 접근 권한을 정의하는 클래스 생성
- *
+ * 1222_이관용_수정된 api 맞게 api 추가 및 접근 권한 변경
  */
 
 
@@ -63,9 +63,6 @@ final class ApiPermissions {
         auth.requestMatchers(
                 withUploadType(history, MIGRATION_FILE)
         ).hasAnyRole(ALL_ROLES);
-        auth.requestMatchers(
-                withUploadType(upload, MIGRATION_FILE)
-        ).hasAnyRole(ALL_ROLES);
 
         auth.requestMatchers(GET,
                 "/api/upload-templates/LEGACY_CONTRACT",
@@ -87,7 +84,12 @@ final class ApiPermissions {
                 "/api/buildings/{buildingId}/stacking",
                 "/api/buildings/{buildingId}/units",
 
+                "/api/buildings/{buildingId}/master-leases",
+                "/api/master-leases/{masterLeaseId}",
+                "/api/master-leases/{masterLeaseId}/file",
+
                 "/api/units/{unitId}",
+                "/api/units/vacant",
                 "/api/owners",
                 "/api/owners/{ownerId}",
 
@@ -145,10 +147,7 @@ final class ApiPermissions {
 
         auth.requestMatchers(POST,
                 "/api/dashboards/{id}/guest-token",
-                "/api/simulations/tenant-churn",
-                "/api/migrations",
-                "/api/migrations/{migrationId}/verify",
-                "/api/migrations/{migrationId}/confirm"
+                "/api/simulations/tenant-churn"
         ).hasAnyRole(BUSINESS_ROLES);
 
 
@@ -174,7 +173,10 @@ final class ApiPermissions {
                 "/api/contracts",
                 "/api/contracts/{contractId}/change-requests",
                 "/api/contracts/{contractId}/file",
-                "/api/approvals/{approvalId}/resubmit"
+                "/api/approvals/{approvalId}/resubmit",
+                "/api/buildings/{buildingId}/master-leases",
+                "/api/master-leases/{masterLeaseID}/file"
+
         ).hasRole(PM.name());
 
         auth.requestMatchers(PUT,
@@ -199,7 +201,8 @@ final class ApiPermissions {
         auth.requestMatchers(POST,
                 "/api/approvals/{approvalId}/approve",
                 "/api/approvals/{approvalId}/reject",
-                "/api/monthly-reports/{reportId}/comment-draft"
+                "/api/monthly-reports/{reportId}/comment-draft",
+                "/api/approvals/{approvalId}/dismiss"
         ).hasRole(EXECUTIVE.name());
 
         auth.requestMatchers(PUT,
@@ -237,8 +240,14 @@ final class ApiPermissions {
         ).hasRole(ADMIN.name());
 
         auth.requestMatchers(POST,
-                "/api/batch-runs"
+                "/api/batch-runs",
+                "/api/migrations",
+                "/api/migrations/{migrationId}/verify",
+                "/api/migrations/{migrationId}/confirm"
         ).hasRole(ADMIN.name());
+        auth.requestMatchers(
+                withUploadType(upload, MIGRATION_FILE)
+        ).hasAnyRole(ADMIN.name());
 
 
 
