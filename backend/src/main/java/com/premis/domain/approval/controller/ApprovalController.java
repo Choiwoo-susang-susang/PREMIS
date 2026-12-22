@@ -23,6 +23,17 @@ import com.premis.domain.approval.service.ApprovalService;
 import com.premis.global.common.ApiResponse;
 import com.premis.global.common.PageResponse;
 
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+import com.premis.domain.approval.dto.ApprovalApproveRequest;
+import com.premis.domain.approval.dto.ApprovalDecisionRequest;
+import com.premis.domain.approval.dto.ApprovalDetailResponse;
+
+import jakarta.validation.Valid;
+
+
 @RestController
 @RequestMapping("/api")
 public class ApprovalController {
@@ -46,5 +57,36 @@ public class ApprovalController {
     @GetMapping("/approvers")
     public ApiResponse<List<ApproverResponse>> approvers() {
         return ApiResponse.ok(approvalService.getApprovers());
+    }
+
+    @GetMapping("/approvals/{approvalId}")
+    public ApiResponse<ApprovalDetailResponse> approval(@PathVariable Long approvalId) {
+        return ApiResponse.ok(approvalService.getApproval(approvalId));
+    }
+
+    // 의견은 선택이라 본문 없이 불러도 된다
+    @PostMapping("/approvals/{approvalId}/approve")
+    public ApiResponse<ApprovalDetailResponse> approve(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long approvalId,
+            @RequestBody(required = false) ApprovalApproveRequest request) {
+        String comment = request == null ? null : request.comment();
+        return ApiResponse.ok(approvalService.approve(jwt, approvalId, comment));
+    }
+
+    @PostMapping("/approvals/{approvalId}/reject")
+    public ApiResponse<ApprovalDetailResponse> reject(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long approvalId,
+            @Valid @RequestBody ApprovalDecisionRequest request) {
+        return ApiResponse.ok(approvalService.reject(jwt, approvalId, request.reason()));
+    }
+
+    @PostMapping("/approvals/{approvalId}/dismiss")
+    public ApiResponse<ApprovalDetailResponse> dismiss(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long approvalId,
+            @Valid @RequestBody ApprovalDecisionRequest request) {
+        return ApiResponse.ok(approvalService.dismiss(jwt, approvalId, request.reason()));
     }
 }

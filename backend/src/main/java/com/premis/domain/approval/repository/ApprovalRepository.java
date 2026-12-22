@@ -3,6 +3,7 @@ package com.premis.domain.approval.repository;
 
 /*
  * 1221_백종민_결재함 목록 조회 (상태·종류·수신자·상신자 조건)
+ * 1222_백종민_처리할 결재를 잠그고 찾기 추가
  */
 
 
@@ -15,6 +16,11 @@ import org.springframework.data.repository.query.Param;
 import com.premis.domain.approval.entity.Approval;
 import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.approval.entity.ApprovalType;
+
+
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 
 public interface ApprovalRepository extends JpaRepository<Approval, Long> {
 
@@ -31,4 +37,8 @@ public interface ApprovalRepository extends JpaRepository<Approval, Long> {
                           @Param("assigneeId") Long assigneeId,
                           @Param("requesterId") Long requesterId,
                           Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Approval a where a.id = :id")
+    Optional<Approval> findByIdForUpdate(@Param("id") Long id);
 }

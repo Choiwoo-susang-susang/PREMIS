@@ -4,6 +4,7 @@ package com.premis.domain.approval.entity;
 
 /*
  * 1221_백종민_결재 1건 (app.approval)
+ * 1222_백종민_승인, 반려, 기각 처리 규칙 추가
  */
 
 import java.time.OffsetDateTime;
@@ -19,6 +20,9 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -86,5 +90,36 @@ public class Approval {
         approval.status = ApprovalStatus.PENDING;
         approval.createdAt = OffsetDateTime.now();
         return approval;
+    }
+
+    public void approve(Long actorId) {
+        decide(ApprovalStatus.APPROVED, actorId, null);
+    }
+    public void reject(Long actorId, String reason) {
+        decide(ApprovalStatus.REJECTED, actorId, reason);
+    }
+
+    public void dismiss(Long actorId, String reason) {
+        decide(ApprovalStatus.DISMISSED, actorId, reason);
+    }
+
+
+    // 수신자인지 -> 아직 대기인지 -> 보고서가 기각인지 / 순서로 막음
+    private void decide(ApprovalStatus next, Long actorId, String reason){
+        if(!assigneeId.equals(actorId)) {
+            throw new BusinessException(ErrorCode.NOT_APPROVAL_ASSIGNEE);
+        }
+        if (status != ApprovalStatus.PENDING) {
+            throw new BusinessException(ErrorCode.APPROVAL_ALREADY_DECIDED);
+        }
+        if (next == ApprovalStatus.DISMISSED && type == ApprovalType.REPORT) {
+            throw new BusinessException(ErrorCode.REPORT_DISMISS_NOT_ALLOWED);
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        this.status = next;
+        this.approverId = actorId;
+        this.rejectReason = reason;
+        this.decidedAt = now;
+        this.updatedAt = now;
     }
 }

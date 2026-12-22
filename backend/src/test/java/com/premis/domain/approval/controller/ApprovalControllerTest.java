@@ -2,14 +2,18 @@ package com.premis.domain.approval.controller;
 
 /*
  * 1221_백종민_결재함 목록·수신자 후보 주소의 응답 코드와 조건 전달 확인
+ * 1222_백종민_결재 상세·승인·반려·기각 주소의 응답 코드 확인 추가
  */
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,12 +23,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.premis.domain.approval.dto.ApprovalDetailResponse;
 import com.premis.domain.approval.dto.ApprovalResponse;
 import com.premis.domain.approval.dto.ApproverResponse;
 import com.premis.domain.approval.entity.ApprovalStatus;
@@ -32,6 +38,8 @@ import com.premis.domain.approval.entity.ApprovalType;
 import com.premis.domain.approval.service.ApprovalService;
 import com.premis.global.common.PageResponse;
 import com.premis.global.config.CorsConfig;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
 import com.premis.global.security.SecurityConfig;
 import com.premis.global.security.SecurityErrorHandler;
 
@@ -116,6 +124,83 @@ class ApprovalControllerTest {
         mockMvc.perform(get("/api/approvers").with(role("ADMIN")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false));
+    }
+
+    // 회계도 결재 상세를 볼 수 있다
+    @Test
+    void approval_returns200_whenAccountantRole() throws Exception {
+        given(approvalService.getApproval(100L)).willReturn(detail(ApprovalStatus.PENDING));
+
+        mockMvc.perform(get("/api/approvals/100").with(role("ACCOUNTANT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.approvalId").value(100))
+                .andExpect(jsonPath("$.data.events").isArray());
+    }
+
+    // 없는 결재면 404와 안내 문구
+    @Test
+    void approval_returns404_whenMissing() throws Exception {
+        given(approvalService.getApproval(999L)).willThrow(new BusinessException(ErrorCode.APPROVAL_NOT_FOUND));
+
+        mockMvc.perform(get("/api/approvals/999").with(role("PM")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("해당 결재를 찾을 수 없습니다."));
+    }
+
+    // 승인은 본문 없이도 된다 (의견은 선택)
+    @Test
+    void approve_returns200_whenNoBody() throws Exception {
+        given(approvalService.approve(any(Jwt.class), eq(100L), isNull())).willReturn(detail(ApprovalStatus.APPROVED));
+
+        mockMvc.perform(post("/api/approvals/100/approve").with(role("EXECUTIVE")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("APPROVED"));
+    }
+
+    // 반려 사유가 공백뿐이면 400이고 서비스를 부르지 않는다
+    @Test
+    void reject_returns400_whenReasonBlank() throws Exception {
+        mockMvc.perform(post("/api/approvals/100/reject").with(role("EXECUTIVE"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"  \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.reason").value("사유를 입력해 주세요."));
+        verifyNoInteractions(approvalService);
+    }
+
+    // 경영진이 사유를 적어 기각하면 200
+    @Test
+    void dismiss_returns200_whenReasonGiven() throws Exception {
+        given(approvalService.dismiss(any(Jwt.class), eq(100L), eq("계약 안 함")))
+                .willReturn(detail(ApprovalStatus.DISMISSED));
+
+        mockMvc.perform(post("/api/approvals/100/dismiss").with(role("EXECUTIVE"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"계약 안 함\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("DISMISSED"));
+    }
+
+    // 이미 처리된 결재면 409와 안내 문구
+    @Test
+    void approve_returns409_whenAlreadyDecided() throws Exception {
+        given(approvalService.approve(any(Jwt.class), eq(100L), isNull()))
+                .willThrow(new BusinessException(ErrorCode.APPROVAL_ALREADY_DECIDED));
+
+        mockMvc.perform(post("/api/approvals/100/approve").with(role("EXECUTIVE")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("이미 처리된 결재입니다."));
+    }
+
+    // PM은 승인 주소 자체를 부를 수 없다
+    @Test
+    void approve_returns403_whenPmRole() throws Exception {
+        mockMvc.perform(post("/api/approvals/100/approve").with(role("PM")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(approvalService);
+    }
+
+    private ApprovalDetailResponse detail(ApprovalStatus status) {
+        return new ApprovalDetailResponse(100L, ApprovalType.CONTRACT_CHANGE, status, 10L, null, null,
+                2L, "피엠", 7L, "경영진", null, null, null, null, List.of());
     }
 
     private org.springframework.test.web.servlet.request.RequestPostProcessor role(String role) {

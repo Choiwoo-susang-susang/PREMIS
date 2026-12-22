@@ -2,6 +2,7 @@ package com.premis.domain.approval.repository;
 
 /*
  * 1221_백종민_결재함 목록 조건(상태·종류·수신자·상신자)과 최신순 정렬 확인
+ * 1222_백종민_결재 이력 순서와 잠금 조회 확인 추가
  */
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,6 +21,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.premis.domain.approval.entity.Approval;
+import com.premis.domain.approval.entity.ApprovalAction;
+import com.premis.domain.approval.entity.ApprovalEvent;
 import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.approval.entity.ApprovalType;
 
@@ -42,6 +45,9 @@ class ApprovalRepositoryTest {
 
     @Autowired
     private ApprovalRepository repository;
+
+    @Autowired
+    private ApprovalEventRepository eventRepository;
 
     private Approval pmContract;
     private Approval pmMasterLease;
@@ -103,5 +109,26 @@ class ApprovalRepositoryTest {
         assertThat(pmMasterLease.getContractId()).isNull();
         assertThat(pmMasterLease.getReportId()).isNull();
         assertThat(pmMasterLease.getStatus()).isEqualTo(ApprovalStatus.PENDING);
+    }
+
+    // 이력은 그 결재 것만, 처리한 순서대로 준다
+    @Test
+    void findEvents_returnsInOrder_whenApprovalGiven() {
+        eventRepository.saveAllAndFlush(List.of(
+                ApprovalEvent.of(rejectedContract.getId(), PM_4, ApprovalAction.SUBMIT, null),
+                ApprovalEvent.of(pmContract.getId(), PM_2, ApprovalAction.SUBMIT, null),
+                ApprovalEvent.of(rejectedContract.getId(), EXEC_1, ApprovalAction.REJECT, "임대료 확인")));
+
+        List<ApprovalEvent> events = eventRepository.findByApprovalIdOrderByIdAsc(rejectedContract.getId());
+
+        assertThat(events).extracting(ApprovalEvent::getAction)
+                .containsExactly(ApprovalAction.SUBMIT, ApprovalAction.REJECT);
+    }
+
+    // 잠그고 찾아도 같은 결재가 나오고, 없는 번호면 비어 있다
+    @Test
+    void findByIdForUpdate_returnsApproval_whenExists() {
+        assertThat(repository.findByIdForUpdate(pmContract.getId())).contains(pmContract);
+        assertThat(repository.findByIdForUpdate(999_999L)).isEmpty();
     }
 }
