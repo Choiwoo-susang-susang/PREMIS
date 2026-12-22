@@ -96,7 +96,7 @@ class BuildingServiceTest {
     }
 
     private Unit unit(Long id, Building building) {
-        Unit unit = new Unit(building, "호실" + id, 1, new BigDecimal("66.00"));
+        Unit unit = new Unit(building, "호실" + id, 1, new BigDecimal("66.00"), BigDecimal.ZERO);
         ReflectionTestUtils.setField(unit, "id", id);
         return unit;
     }

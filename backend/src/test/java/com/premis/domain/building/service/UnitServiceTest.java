@@ -2,6 +2,7 @@ package com.premis.domain.building.service;
 
 /*
  * 1217_김주형_호실 등록·수정·사용 중지 규칙 테스트 생성
+ * 1222_김주형_목표 임대료 저장 테스트 추가
  */
 
 import com.premis.domain.building.dto.UnitResponse;
@@ -18,6 +19,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -64,8 +66,32 @@ class UnitServiceTest {
     void rejectsGroundFloorZero() {
         when(buildingRepository.findById(1L)).thenReturn(Optional.of(building));
 
-        assertErrorCode(() -> unitService.createUnit(1L, new UnitSaveRequest("001", 0, BigDecimal.TEN)),
+        assertErrorCode(() -> unitService.createUnit(1L, new UnitSaveRequest("001", 0, BigDecimal.TEN, null)),
                 ErrorCode.INVALID_FLOOR);
+    }
+
+    @Test
+    @DisplayName("목표 임대료를 비우고 등록하면 0으로 저장한다")
+    void savesZeroWhenTargetRentIsEmpty() {
+        assertThat(createAndGetSaved(null).getTargetRent()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("목표 임대료를 넣고 등록하면 그 금액으로 저장한다")
+    void savesTargetRent() {
+        assertThat(createAndGetSaved(new BigDecimal("2000000")).getTargetRent()).isEqualByComparingTo("2000000");
+    }
+
+    @Test
+    @DisplayName("호실을 수정하면 목표 임대료가 새 금액으로 바뀐다")
+    void updatesTargetRent() {
+        ReflectionTestUtils.setField(building, "id", 1L);
+        Unit unit = unit(10L, "101");
+        when(unitRepository.findById(10L)).thenReturn(Optional.of(unit));
+
+        unitService.updateUnit(10L, new UnitSaveRequest("101", 1, new BigDecimal("66.00"), new BigDecimal("2500000")));
+
+        assertThat(unit.getTargetRent()).isEqualByComparingTo("2500000");
     }
 
     @Test
@@ -104,17 +130,29 @@ class UnitServiceTest {
                 .extracting(UnitResponse::unitNo).containsExactly("102");
     }
 
+    // 호실을 등록하고 Repository에 넘어간 호실을 꺼낸다
+    private Unit createAndGetSaved(BigDecimal targetRent) {
+        when(buildingRepository.findById(1L)).thenReturn(Optional.of(building));
+        when(unitRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        unitService.createUnit(1L, new UnitSaveRequest("101", 1, new BigDecimal("66.00"), targetRent));
+
+        ArgumentCaptor<Unit> saved = ArgumentCaptor.forClass(Unit.class);
+        verify(unitRepository).save(saved.capture());
+        return saved.getValue();
+    }
+
     private void assertErrorCode(ThrowingCallable call, ErrorCode expected) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(expected));
     }
 
     private UnitSaveRequest request(String unitNo) {
-        return new UnitSaveRequest(unitNo, 1, new BigDecimal("66.00"));
+        return new UnitSaveRequest(unitNo, 1, new BigDecimal("66.00"), null);
     }
 
     private Unit unit(Long id, String unitNo) {
-        Unit unit = new Unit(building, unitNo, 1, new BigDecimal("66.00"));
+        Unit unit = new Unit(building, unitNo, 1, new BigDecimal("66.00"), BigDecimal.ZERO);
         ReflectionTestUtils.setField(unit, "id", id);
         return unit;
     }

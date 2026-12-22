@@ -2,6 +2,7 @@ package com.premis.domain.building.service;
 
 /*
  * 1217_김주형_호실 등록·조회·수정·사용 중지 생성
+ * 1222_김주형_목표 임대료 저장 추가
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
@@ -19,6 +20,7 @@ import com.premis.global.exception.ErrorCode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 
@@ -61,7 +63,8 @@ public class UnitService {
         if (unitRepository.existsByBuildingIdAndUnitNo(buildingId, unitNo)) {
             throw new BusinessException(ErrorCode.DUPLICATE_UNIT_NO);
         }
-        Unit unit = new Unit(building, unitNo, request.floor(), request.area());
+        Unit unit = new Unit(building, unitNo, request.floor(), request.area(),
+                zeroIfNull(request.targetRent()));
         return new IdResponse(unitRepository.save(unit).getId());
     }
 
@@ -73,7 +76,7 @@ public class UnitService {
         if (unitRepository.existsByBuildingIdAndUnitNoAndIdNot(unit.getBuilding().getId(), unitNo, unitId)) {
             throw new BusinessException(ErrorCode.DUPLICATE_UNIT_NO);
         }
-        unit.update(unitNo, request.floor(), request.area());
+        unit.update(unitNo, request.floor(), request.area(), zeroIfNull(request.targetRent()));
         return new IdResponse(unitId);
     }
 
@@ -93,6 +96,11 @@ public class UnitService {
         if (floor == 0) {
             throw new BusinessException(ErrorCode.INVALID_FLOOR);
         }
+    }
+
+    // 목표 임대료를 비우면 0(목표 미입력)으로 저장한다
+    private BigDecimal zeroIfNull(BigDecimal amount) {
+        return amount == null ? BigDecimal.ZERO : amount;
     }
 
     private UnitStatus statusOf(Unit unit, Set<Long> leasedUnitIds) {

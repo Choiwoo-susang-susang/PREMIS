@@ -2,6 +2,7 @@ package com.premis.domain.building.controller;
 
 /*
  * 1217_김주형_호실 API 입력 검사와 응답 형식 테스트 생성
+ * 1222_김주형_목표 임대료 음수 검사 테스트 추가
  */
 
 import com.premis.domain.building.dto.IdResponse;
@@ -68,6 +69,16 @@ class UnitControllerTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.data.floor").exists())
                 .andExpect(jsonPath("$.data.area").exists());
+        verifyNoInteractions(unitService);
+    }
+
+    @Test
+    @DisplayName("목표 임대료가 음수이면 400을 돌려준다")
+    void rejectsNegativeTargetRent() throws Exception {
+        mockMvc.perform(post("/api/buildings/1/units").with(role("PM")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"unitNo\":\"101\",\"floor\":1,\"area\":66,\"targetRent\":-1000}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.targetRent").value("목표 임대료는 0원 이상이어야 합니다."));
         verifyNoInteractions(unitService);
     }
 
