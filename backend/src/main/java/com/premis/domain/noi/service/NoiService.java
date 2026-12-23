@@ -10,10 +10,12 @@ import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.dto.NoiResponse;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
+import com.premis.domain.noi.entity.MonthClose;
 import com.premis.domain.noi.entity.MonthCloseStatus;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
 import com.premis.domain.noi.repository.MonthCloseRepository;
 import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository;
+import jakarta.persistence.Table;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -251,7 +253,7 @@ public class NoiService {
     public List<MonthlyKpiInput> aggregateAllMonthlyKpis(YearMonth targetMonth) {
         var buildingIds = buildingRepository.findAllActiveBuildingIds();
         return buildingIds.stream()
-                .map(buildingId-> aggregateMonthlyKpi(buildingId, targetMonth))
+                .map(buildingId -> aggregateMonthlyKpi(buildingId, targetMonth))
                 .toList();
     }
 
@@ -275,13 +277,26 @@ public class NoiService {
                 recalculateMonthlyKpi(input) :
                 saveMonthlyKpi(input);
     }
+
     // 마감이 확정된 월은 KPI 저장 및 재집계를 차단한다.
-    private void validateMonthNotLocked(LocalDate month){
+    private void validateMonthNotLocked(LocalDate month) {
         var monthClose = monthCloseRepository.findById(month)
                 .orElse(null);
 
         if (monthClose != null && monthClose.getStatus() == MonthCloseStatus.LOCKED) {
             throw new IllegalStateException("마감이 확정된 월은 변경할 수 없습니다.");
         }
+    }
+
+    // 해당 월의 마감을 확정한다.
+    @Transactional
+    public MonthClose confirmMonthClose(
+            YearMonth targetMonth,
+            Long userId
+    ) {
+        var month = targetMonth.atDay(1);
+        var kpi = monthCloseRepository.findById(month)
+                .orElseThrow();
+        
     }
 }
