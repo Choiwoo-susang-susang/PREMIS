@@ -2,6 +2,7 @@ package com.premis.domain.building.repository;
 
 /*
  * 1217_김주형_건물 검색 생성
+ * 1223_김암_월별 KPI 일괄 집계를 위한 활성 건물 ID 조회 추가
  */
 
 import com.premis.domain.building.entity.Building;
@@ -25,4 +26,8 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
     List<Building> search(@Param("keyword") String keyword,
                           @Param("district") String district,
                           @Param("active") Boolean active);
+
+    // 활성 건물의 ID 목록을 조회한다.
+    @Query("select b.id from Building b where b.active = true order by b.name, b.id")
+    List<Long> findAllActiveBuildingIds();
 }
