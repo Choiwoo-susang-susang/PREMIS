@@ -10,6 +10,7 @@ import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.dto.NoiResponse;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
+import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ public class NoiService {
 
     // Lombok이 생성자를 만들고 Spring이 그 생성자에 저장소를 주입한다.
     private final BuildingMonthKpiRepository buildingMonthKpiRepository;
+    private final MonthlyKpiAggregationRepository monthlyKpiAggregationRepository;
 
     // 임대료와 관리비를 합한 수입에서 운영비를 차감해 순영업소득(NOI)을 구한다.
     public BigDecimal calculateNoi(BigDecimal rentalIncome, BigDecimal managementFee, BigDecimal operatingExpense) {
@@ -76,7 +78,8 @@ public class NoiService {
     // 건물과 월로 KPI 한 건을 찾는다. 해당 월의 자료가 필수인 조회에서 사용한다.
     @Transactional(readOnly = true)
     public BuildingMonthKpi getBuildingMonthKpi(Long buildingId, LocalDate month) {
-        return buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month).orElseThrow(() -> new IllegalArgumentException("해당월의 KPI가 없습니다."));
+        return buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month)
+                .orElseThrow(() -> new IllegalArgumentException("해당월의 KPI가 없습니다."));
     }
 
     // 시작월과 종료월을 포함해 월순으로 조회한다. 두 월이 같으면 한 달만 조회하고 자료가 없으면 빈 목록을 반환한다.
@@ -160,5 +163,51 @@ public class NoiService {
         kpi.updateMonthlyKpi(input, recalculateNoi);
 
         return kpi;
+    }
+
+    public MonthlyKpiInput aggregateMonthlyKpi(
+            Long buildingId,
+            YearMonth targetMonth
+    ) {
+        var monthStart = targetMonth.atDay(1);
+        var monthEnd = targetMonth.atEndOfMonth();
+        var income = monthlyKpiAggregationRepository.findMonthlyIncome(buildingId, monthStart);
+        var operatingExpense = monthlyKpiAggregationRepository.findMonthlyOperatingExpense(buildingId, monthStart);
+        var leasePayment = monthlyKpiAggregationRepository.findMonthlyLeasePayment(buildingId, monthStart);
+        var totalUnits = monthlyKpiAggregationRepository.countTotalUnits(buildingId);
+        var vacantUnits = monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd);
+        var expenseRegistered = monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart);
+        var masterLeaseRegistered = monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart);
+        return new MonthlyKpiInput(
+            buildingId,
+            monthStart,
+            income.getRentIncome(),
+            income.getMgmtIncome(),
+            BigDecimal.ZERO,
+            operatingExpense,
+            Math.toIntExact(totalUnits),
+            Math.toIntExact(vacantUnits),
+            expenseRegistered,
+            leasePayment,
+            masterLeaseRegistered
+        );
+    }
+
+    @Transactional
+    public BuildingMonthKpi aggregateAndSaveMonthlyKpi(
+            Long buildingId,
+            YearMonth targetMonth
+    ) {
+        var input = aggregateMonthlyKpi(buildingId, targetMonth);
+        return saveMonthlyKpi(input);
+    }
+
+    @Transactional
+    public BuildingMonthKpi aggregateAndRecalculateMonthlyKpi(
+            Long buildingId,
+            YearMonth targetMonth
+    ){
+        var aggregateMonthlyKpi = aggregateMonthlyKpi(buildingId, targetMonth);
+        return recalculateMonthlyKpi(aggregateMonthlyKpi);
     }
 }
