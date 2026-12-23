@@ -6,6 +6,7 @@ package com.premis.global.exception;
  * 1222_백종민_결재 오류 코드 추가
  * 1222_백종민_결재 올릴 때 쓰는 오류 코드 10개 추가
  * 1222_김주형_임차인 오류 코드 추가
+ * 1223_백종민_결재 승인시 쓰이는 계약 오류코드 추가
  */
 
 import org.springframework.http.HttpStatus;
@@ -46,7 +47,11 @@ public enum ErrorCode {
     INVALID_CHANGE_START(HttpStatus.BAD_REQUEST, "조건 변경은 계약 기간 안의 매월 1일부터 적용할 수 있습니다."),
     CORRECTION_PERIOD_MISMATCH(HttpStatus.BAD_REQUEST, "정정은 시작일과 종료일이 기존 조건과 같아야 합니다."),
     INVALID_RENT_FREE(HttpStatus.BAD_REQUEST, "렌트프리는 시작일과 종료일을 함께, 새 조건의 기간 안에서 입력해 주세요."),
-    INVALID_MGMT_ITEM(HttpStatus.BAD_REQUEST, "관리비 항목이 없는 항목이거나 두 번 들어 있습니다.");
+    INVALID_MGMT_ITEM(HttpStatus.BAD_REQUEST, "관리비 항목이 없는 항목이거나 두 번 들어 있습니다."),
+
+    // 계약 승인 반영 오류 코드
+    CONTRACT_PERIOD_OVERLAP(HttpStatus.CONFLICT, "같은 호실에 기간이 겹치는 계약이 있습니다."),
+    CONTRACT_TERM_CHANGED(HttpStatus.CONFLICT, "결재를 올린 뒤 기존 계약 조건이 바뀌어 승인할 수 없습니다. 반려한 뒤 다시 올려야 합니다.");
 
 
     private final HttpStatus status;

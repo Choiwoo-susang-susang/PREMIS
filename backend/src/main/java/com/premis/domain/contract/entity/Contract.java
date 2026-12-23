@@ -2,6 +2,7 @@ package com.premis.domain.contract.entity;
 
 /*
  * 1222_김주형_계약 엔티티 생성 (호실 승인 대기 확인용)
+ * 1223_백종민_결재 결과에 맞춰 계약의 승인 상태를 바꾸는 메서드 추가
  */
 
 import com.premis.domain.approval.entity.ApprovalStatus;
@@ -38,4 +39,8 @@ public class Contract {
     @Enumerated(EnumType.STRING)
     @Column(name = "approval_status", nullable = false, length = 10)
     private ApprovalStatus approvalStatus;
+
+    public void changeApprovalStatus(ApprovalStatus approvalStatus) {
+        this.approvalStatus = approvalStatus;
+    }
 }

@@ -4,6 +4,7 @@ package com.premis.domain.contract.entity;
 
 /*
  * 1222_백종민_PM이 결재로 올린 새 계약 조건을 저장하는 엔티티 추가
+ * 1223_백종민_어느 기존 조건을 바꾸려는 것인지 확인하는 메서드 추가
  */
 
 import java.math.BigDecimal;
@@ -73,5 +74,15 @@ public class ContractChangeRequest extends BaseEntity {
         this.newRentFreeStart = newRentFreeStart;
         this.newRentFreeEnd = newRentFreeEnd;
         this.createdBy = createdBy;
+    }
+
+
+    public boolean isBasedOn(ContractTerm term) {
+        return switch (changeType) {
+            case NEW -> false;
+            case RENEWAL -> term.getEndDate().plusDays(1).equals(newStart);
+            case CHANGE -> term.getStartDate().isBefore(newStart) && !term.getEndDate().isBefore(newStart);
+            case CORRECTION -> term.getStartDate().equals(newStart) && term.getEndDate().equals(newEnd);
+        };
     }
 }
