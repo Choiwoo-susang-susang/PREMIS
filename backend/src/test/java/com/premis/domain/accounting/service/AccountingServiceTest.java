@@ -162,6 +162,28 @@ public class AccountingServiceTest {
         assertThat(journalEntryRepository.count()).isZero();
     }
 
+    @Test
+    @DisplayName("임대인 지급액 전표는 차변에 지급임차료, 대변에 미지급금을 적는다")
+    void postsLeasePayment() {
+        // given
+        YearMonth expenseMonth = YearMonth.of(2026, 11);
+        BigDecimal amount = new BigDecimal("32200000");
+
+        // when
+        Long entryId = accountingService.postLeasePayment(34L, 1L, expenseMonth, amount);
+
+        // then
+        JournalEntry entry = findFromDb(entryId);
+        assertThat(entry.getEntryType()).isEqualTo(JournalEntryType.EXPENSE);
+        assertThat(entry.getExpenseEntryId()).isEqualTo(34L);
+        assertThat(entry.getBuildingId()).isEqualTo(1L);
+        assertThat(entry.getAccountingMonth()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(entry.getLines()).hasSize(2);
+        assertLine(entry.getLines().get(0), "지급임차료", "32200000", "0");
+        assertLine(entry.getLines().get(1), "미지급금", "0", "32200000");
+    }
+
+
 
 
 

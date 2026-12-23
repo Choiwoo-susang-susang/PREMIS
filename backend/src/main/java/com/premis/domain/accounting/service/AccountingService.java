@@ -73,8 +73,24 @@ public class AccountingService {
         return save(entry);
     }
 
+    // 임대인 지급액 -> 차변 : 지급임차료 / 대변 : 미지급금
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long postLeasePayment(Long expenseEntryId, Long buildingId, YearMonth expenseMonth, BigDecimal amount) {
+        checkPositive(amount);
 
-        private void checkPositive(BigDecimal amount){
+        JournalEntry entry = JournalEntry.expense(
+                expenseEntryId,
+                buildingId,
+                expenseMonth,
+                LocalDate.now(SEOUL));
+        entry.debit(account(JournalAccount.LEASE_EXPENSE), amount);
+        entry.credit(account(JournalAccount.PAYABLE), amount);
+
+        return save(entry);
+    }
+
+
+    private void checkPositive(BigDecimal amount){
         if (amount.signum() <= 0){
             throw new BusinessException(ErrorCode.INVALID_JOURNAL_AMOUNT);
         }

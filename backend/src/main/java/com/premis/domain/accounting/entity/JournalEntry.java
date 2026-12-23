@@ -89,6 +89,15 @@ public class JournalEntry{
         return entry;
     }
 
+    public static JournalEntry expense(Long expenseEntryId, Long buildingId,
+                                       YearMonth accountingMonth, LocalDate entryDate) {
+        JournalEntry entry = new JournalEntry(JournalEntryType.EXPENSE, buildingId, accountingMonth, entryDate);
+        entry.expenseEntryId = expenseEntryId;
+        return entry;
+    }
+
+
+
     //차변 : 전표 왼쪽에 무엇이 생겼나 기록하는 란
     public void debit(AccountCode account, BigDecimal amount) {
         addLine(account, amount);
