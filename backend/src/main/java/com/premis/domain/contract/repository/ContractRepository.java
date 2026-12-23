@@ -2,8 +2,11 @@ package com.premis.domain.contract.repository;
 
 /*
  * 1222_김주형_승인 대기 계약이 있는 호실, 진행 중인 계약 조회 생성
+ * 1222_김주형_임차인의 계약 목록 조회 추가
  */
 
+import com.premis.domain.approval.entity.ApprovalStatus;
+import com.premis.domain.contract.dto.TenantContract;
 import com.premis.domain.contract.entity.Contract;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -11,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -34,4 +38,20 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
             )
             """)
     Optional<Contract> findCurrentContract(@Param("unitId") Long unitId, @Param("date") LocalDate date);
+
+    boolean existsByTenantIdAndApprovalStatus(Long tenantId, ApprovalStatus approvalStatus);
+
+    // 임차인의 승인·승인 대기 계약. 승인 대기 계약은 아직 기간이 없어서 left join으로 함께 가져온다
+    @Query("""
+            select new com.premis.domain.contract.dto.TenantContract(
+                c.id, u.building.name, u.unitNo, min(t.startDate), max(t.endDate), c.approvalStatus)
+            from Contract c
+            join Unit u on u.id = c.unitId
+            left join ContractTerm t on t.contractId = c.id
+            where c.tenantId = :tenantId
+            and c.approvalStatus in (ApprovalStatus.APPROVED, ApprovalStatus.PENDING)
+            group by c.id, u.building.name, u.unitNo, c.approvalStatus
+            order by c.id desc
+            """)
+    List<TenantContract> findTenantContracts(@Param("tenantId") Long tenantId);
 }
