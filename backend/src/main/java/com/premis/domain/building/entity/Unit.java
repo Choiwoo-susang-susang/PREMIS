@@ -2,6 +2,7 @@ package com.premis.domain.building.entity;
 
 /*
  * 1217_김주형_호실 엔티티 생성
+ * 1222_김주형_목표 임대료 추가
  */
 
 import com.premis.global.common.BaseEntity;
@@ -44,18 +45,23 @@ public class Unit extends BaseEntity {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal area;
 
+    // 호실을 채울 때 받으려는 월 금액(원, 공급가액). 0이면 목표 미입력
+    @Column(name = "target_rent", nullable = false, precision = 15, scale = 0)
+    private BigDecimal targetRent = BigDecimal.ZERO;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
-    public Unit(Building building, String unitNo, int floor, BigDecimal area) {
+    public Unit(Building building, String unitNo, int floor, BigDecimal area, BigDecimal targetRent) {
         this.building = building;
-        update(unitNo, floor, area);
+        update(unitNo, floor, area, targetRent);
     }
 
-    public final void update(String unitNo, int floor, BigDecimal area) {
+    public final void update(String unitNo, int floor, BigDecimal area, BigDecimal targetRent) {
         this.unitNo = unitNo;
         this.floor = floor;
         this.area = area;
+        this.targetRent = targetRent;
     }
 
     public void changeActive(boolean active) {
