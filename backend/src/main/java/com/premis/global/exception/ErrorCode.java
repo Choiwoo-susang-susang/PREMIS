@@ -5,6 +5,7 @@ package com.premis.global.exception;
  * 1222_김주형_호실 자동 생성 값 누락 오류 코드 추가
  * 1222_백종민_결재 오류 코드 추가
  * 1222_김주형_임차인 오류 코드 추가
+ * 1223_이관용_전표 오류 코드 추가
  */
 
 import org.springframework.http.HttpStatus;
@@ -23,6 +24,11 @@ public enum ErrorCode {
     INCOMPLETE_UNIT_INPUT(HttpStatus.BAD_REQUEST, "층수, 층당 호실 수, 호실 면적은 함께 입력해 주세요."),
     DUPLICATE_UNIT_NO(HttpStatus.CONFLICT,  "같은 건물에 이미 있는 호실 번호입니다."),
     UNIT_HAS_CONTRACT(HttpStatus.CONFLICT,  "진행 중이거나 시작 전인 계약이 있어 사용을 중지할 수 없습니다."),
+
+    //청구 전표 오류 코드
+    INVALID_JOURNAL_AMOUNT(HttpStatus.BAD_REQUEST, "전표 금액은 0보다 커야 합니다."),
+    JOURNAL_NOT_BALANCED(HttpStatus.INTERNAL_SERVER_ERROR, "전표의 차변과 대변 합계가 맞지 않아 처리를 취소했습니다."),
+    ACCOUNT_CODE_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "전표에 쓸 계정과목이 등록되어 있지 않습니다."),
 
     // 임차인 오류 코드
     TENANT_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 임차인을 찾을 수 없습니다."),

@@ -1,4 +1,131 @@
 package com.premis.domain.accounting.service;
 
+/*
+ * 1223_이관용_청구 전표 자동 분개 테스트 생성
+ */
+
+import com.premis.domain.accounting.dto.ChargeJournalRequest;
+import com.premis.domain.accounting.entity.AccountCode;
+import com.premis.domain.accounting.entity.AccountType;
+import com.premis.domain.accounting.entity.JournalAccount;
+import com.premis.domain.accounting.entity.JournalEntry;
+import com.premis.domain.accounting.entity.JournalLine;
+import com.premis.domain.accounting.repository.AccountCodeRepository;
+import com.premis.domain.accounting.repository.JournalEntryRepository;
+import com.premis.global.config.JpaAuditingConfig;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.math.BigDecimal;
+import java.time.YearMonth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+
+@DataJpaTest(properties = "spring.jpa.properties.hibernate.hbm2ddl.create_namespaces=true")
+@ActiveProfiles("test")
+@Import({AccountingService.class, JpaAuditingConfig.class})
+
 public class AccountingServiceTest {
+
+    @Autowired
+    private AccountingService accountingService;
+    @Autowired
+    private AccountCodeRepository accountCodeRepository;
+    @Autowired
+    private JournalEntryRepository journalEntryRepository;
+    @Autowired
+    private EntityManager entityManager;
+
+    @BeforeEach
+    void setUp() {
+        // 분개는 코드로 찾으므로 종류는 테스트용 값이다
+        for (JournalAccount account : JournalAccount.values()) {
+            accountCodeRepository.save(
+                    new AccountCode(account.getCode(), account.getAccountName(), AccountType.ASSET));
+        }
+    }
+
+    private ChargeJournalRequest charge(String total, String rent, String mgmt, String vat) {
+        return new ChargeJournalRequest(26L, 1L, YearMonth.of(2026, 11),
+                new BigDecimal(total), new BigDecimal(rent), new BigDecimal(mgmt), new BigDecimal(vat));
+    }
+
+    // 메모리에 남은 객체가 아니라 DB에 저장된 값을 다시 읽는다
+    private JournalEntry findFromDb(Long entryId) {
+        entityManager.flush();
+        entityManager.clear();
+        return journalEntryRepository.findById(entryId).orElseThrow();
+    }
+
+    private void assertLine(JournalLine line, String accountName, String debit, String credit) {
+        assertThat(line.getAccount().getName()).isEqualTo(accountName);
+        assertThat(line.getDebit()).isEqualByComparingTo(debit);
+        assertThat(line.getCredit()).isEqualByComparingTo(credit);
+    }
+
+
+
+    @Test
+    @DisplayName("청구하면 미수금과 임대수익·관리비수익·부가세예수금으로 나눈다")
+    void postsCharge() {
+        // given
+        ChargeJournalRequest request = charge("4615000", "3710000", "501000", "404000");
+
+        // when
+        Long entryId = accountingService.postCharge(request);
+
+        // then
+        JournalEntry entry = findFromDb(entryId);
+        assertThat(entry.getInvoiceId()).isEqualTo(26L);
+        assertThat(entry.getLines()).hasSize(4);
+        assertLine(entry.getLines().get(0), "미수금", "4615000", "0");
+        assertLine(entry.getLines().get(1), "임대수익", "0", "3710000");
+        assertLine(entry.getLines().get(2), "관리비수익", "0", "501000");
+        assertLine(entry.getLines().get(3), "부가세예수금", "0", "404000");
+    }
+
+    @Test
+    @DisplayName("렌트프리라 임대료가 0원이면 임대수익 줄을 만들지 않는다")
+    void skipsZeroLine() {
+        // given
+        ChargeJournalRequest request = charge("534000", "0", "501000", "33000");
+
+        // when
+        Long entryId = accountingService.postCharge(request);
+
+        // then
+        JournalEntry entry = findFromDb(entryId);
+        assertThat(entry.getLines()).hasSize(3);
+        assertLine(entry.getLines().get(0), "미수금", "534000", "0");
+        assertLine(entry.getLines().get(1), "관리비수익", "0", "501000");
+        assertLine(entry.getLines().get(2), "부가세예수금", "0", "33000");
+    }
+
+    @Test
+    @DisplayName("차변과 대변이 다르면 전표를 저장하지 않는다")
+    void rejectsUnbalancedCharge() {
+        // given
+        ChargeJournalRequest request = charge("4615000", "3710000", "501000", "0");
+
+        // when & then
+        assertThatThrownBy(() -> accountingService.postCharge(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(ErrorCode.JOURNAL_NOT_BALANCED.getMessage());
+        assertThat(journalEntryRepository.count()).isZero();
+    }
+
+
+
+
+
 }
