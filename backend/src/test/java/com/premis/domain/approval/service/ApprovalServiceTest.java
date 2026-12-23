@@ -3,6 +3,7 @@ package com.premis.domain.approval.service;
 /*
  * 1221_백종민_결재함 보기(받은·올린) 조건 변환, 이름 채우기, 수신자 후보 확인
  * 1222_백종민_결재 상세, 승인·반려·기각 처리와 이력·처리기 호출 확인 추가
+ * 1223_백종민_목록과 상세에 결재 대상 정보가 붙는지 확인하는 테스트 추가
  */
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -12,11 +13,13 @@ import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +37,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.premis.domain.approval.dto.ApprovalDetailResponse;
 import com.premis.domain.approval.dto.ApprovalResponse;
+import com.premis.domain.approval.dto.ApprovalTargetChange;
+import com.premis.domain.approval.dto.ApprovalTargetSummary;
 import com.premis.domain.approval.dto.ApproverResponse;
 import com.premis.domain.approval.entity.Approval;
 import com.premis.domain.approval.entity.ApprovalAction;
@@ -63,14 +68,19 @@ class ApprovalServiceTest {
     @Mock
     private ApprovalTargetHandler contractHandler;
 
+    @Mock
+    private ApprovalTargetReader contractReader;
+
     private ApprovalService approvalService;
 
-    // 계약 처리기만 있고 마스터리스·보고서 처리기는 없는 상태로 만든다
+    // 계약의 처리기와 조회기만 있고 마스터리스·보고서 것은 없는 상태로 만든다
     @BeforeEach
     void setUp() {
         given(contractHandler.type()).willReturn(ApprovalType.CONTRACT_CHANGE);
+        given(contractReader.type()).willReturn(ApprovalType.CONTRACT_CHANGE);
+        lenient().when(contractReader.findChange(any())).thenReturn(ApprovalTargetChange.EMPTY);
         approvalService = new ApprovalService(approvalRepository, approvalEventRepository,
-                userAccountRepository, List.of(contractHandler));
+                userAccountRepository, List.of(contractHandler), List.of(contractReader));
     }
 
     // box=received면 내 user_account.id를 수신자 조건으로 넘긴다
@@ -132,6 +142,35 @@ class ApprovalServiceTest {
         assertThat(row.requesterName()).isEqualTo("피엠");
         assertThat(row.assigneeName()).isEqualTo("경영진");
         assertThat(row.status()).isEqualTo(ApprovalStatus.PENDING);
+    }
+
+    // 계약 결재에는 올린 종류와 대상 이름이 붙고, 조회기가 없는 마스터리스는 비어 있다
+    @Test
+    void getApprovals_fillsTargets_whenReaderExists() {
+        givenFound(pending(ApprovalType.CONTRACT_CHANGE), pending(ApprovalType.MASTER_LEASE));
+        givenTarget("RENEWAL", "강남빌딩 302호 · 가나상사");
+
+        List<ApprovalResponse> rows = approvalService.getApprovals(token("sub-pm"), null, null, null, 0).content();
+
+        assertThat(rows.get(0).changeType()).isEqualTo("RENEWAL");
+        assertThat(rows.get(0).targetName()).isEqualTo("강남빌딩 302호 · 가나상사");
+        assertThat(rows.get(1).changeType()).isNull();
+        assertThat(rows.get(1).targetName()).isNull();
+    }
+
+    // 상세에는 대상 이름과 함께 기존 조건, 새 조건이 붙는다
+    @Test
+    void getApproval_returnsBeforeAndAfter_whenReaderExists() {
+        given(approvalRepository.findById(100L)).willReturn(Optional.of(pending(ApprovalType.CONTRACT_CHANGE)));
+        givenTarget("CORRECTION", "강남빌딩 302호 · 가나상사");
+        given(contractReader.findChange(100L)).willReturn(new ApprovalTargetChange("기존 조건", "새 조건"));
+
+        ApprovalDetailResponse result = approvalService.getApproval(100L);
+
+        assertThat(result.changeType()).isEqualTo("CORRECTION");
+        assertThat(result.targetName()).isEqualTo("강남빌딩 302호 · 가나상사");
+        assertThat(result.before()).isEqualTo("기존 조건");
+        assertThat(result.after()).isEqualTo("새 조건");
     }
 
     // 수신자 후보는 사용 중인 경영진만 이름순으로 준다
@@ -241,6 +280,19 @@ class ApprovalServiceTest {
         Approval approval = Approval.submit(type, 10L, 2L, 7L);
         ReflectionTestUtils.setField(approval, "id", 100L);
         return approval;
+    }
+
+    // 마스터리스 결재는 번호를 200으로 바꿔 계약 결재와 구분한다
+    private void givenFound(Approval contract, Approval masterLease) {
+        ReflectionTestUtils.setField(masterLease, "id", 200L);
+        given(approvalRepository.search(isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(contract, masterLease)));
+    }
+
+    // 계약 조회기는 계약 결재 100번만 받아야 한다
+    private void givenTarget(String changeType, String targetName) {
+        given(contractReader.findSummaries(List.of(100L)))
+                .willReturn(Map.of(100L, new ApprovalTargetSummary(changeType, targetName)));
     }
 
     private void givenActor(Long id) {

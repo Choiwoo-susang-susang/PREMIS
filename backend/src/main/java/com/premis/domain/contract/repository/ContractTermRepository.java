@@ -4,6 +4,7 @@ package com.premis.domain.contract.repository;
  * 1217_김주형_호실별 계약 기간 조회 생성
  * 1222_김주형_호실의 전체 계약 기간 조회 추가
  * 1222_김주형_임차인의 끝나지 않은 계약 확인 추가
+ * 1223_백종민_같은 호실에 기간이 겹치는 조건이 있는지 확인하는 조회 추가
  */
 
 import com.premis.domain.contract.entity.ContractTerm;
@@ -29,4 +30,13 @@ public interface ContractTermRepository extends JpaRepository<ContractTerm, Long
             and t.endDate >= :date
             """)
     boolean existsOpenTenantContract(@Param("tenantId") Long tenantId, @Param("date") LocalDate date);
+
+    // 시작일과 종료일도 기간에 들어간다. 하루만 겹쳐도 true
+    @Query("""
+            select count(t) > 0 from ContractTerm t
+            where t.unitId = :unitId
+            and t.startDate <= :end
+            and t.endDate >= :start
+            """)
+    boolean existsOverlap(@Param("unitId") Long unitId, @Param("start") LocalDate start, @Param("end") LocalDate end);
 }

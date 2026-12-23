@@ -3,6 +3,7 @@ package com.premis.domain.approval.controller;
 
 /*
  * 1221_백종민_결재함 목록(API-59)·수신자 후보(API-88) 주소
+ * 1222_백종민_결재 상세(API-60)·승인(API-61)·반려(API-62)·기각(API-100) 주소 추가
  */
 
 

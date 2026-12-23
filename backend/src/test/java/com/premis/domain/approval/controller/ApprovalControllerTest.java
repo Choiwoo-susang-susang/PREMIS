@@ -3,6 +3,7 @@ package com.premis.domain.approval.controller;
 /*
  * 1221_백종민_결재함 목록·수신자 후보 주소의 응답 코드와 조건 전달 확인
  * 1222_백종민_결재 상세·승인·반려·기각 주소의 응답 코드 확인 추가
+ * 1223_백종민_결재함 목록에 올린 종류와 대상 이름이 나오는지 확인하는 테스트 추가
  */
 
 import static org.mockito.ArgumentMatchers.any;
@@ -69,7 +70,8 @@ class ApprovalControllerTest {
     // PM 토큰이면 200과 페이지 응답
     @Test
     void approvals_returns200WithPage_whenPmRole() throws Exception {
-        ApprovalResponse row = new ApprovalResponse(100L, ApprovalType.CONTRACT_CHANGE, ApprovalStatus.PENDING,
+        ApprovalResponse row = new ApprovalResponse(100L, ApprovalType.CONTRACT_CHANGE, "RENEWAL",
+                "강남빌딩 302호 · 가나상사", ApprovalStatus.PENDING,
                 10L, null, null, 2L, "피엠", 7L, "경영진", null, null);
         given(approvalService.getApprovals(any(Jwt.class), any(), any(), any(), eq(0)))
                 .willReturn(new PageResponse<>(List.of(row), 0, 20, 1, 1));
@@ -78,6 +80,8 @@ class ApprovalControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.content[0].approvalId").value(100))
+                .andExpect(jsonPath("$.data.content[0].changeType").value("RENEWAL"))
+                .andExpect(jsonPath("$.data.content[0].targetName").value("강남빌딩 302호 · 가나상사"))
                 .andExpect(jsonPath("$.data.content[0].assigneeName").value("경영진"))
                 .andExpect(jsonPath("$.data.totalElements").value(1));
     }
@@ -199,8 +203,8 @@ class ApprovalControllerTest {
     }
 
     private ApprovalDetailResponse detail(ApprovalStatus status) {
-        return new ApprovalDetailResponse(100L, ApprovalType.CONTRACT_CHANGE, status, 10L, null, null,
-                2L, "피엠", 7L, "경영진", null, null, null, null, List.of());
+        return new ApprovalDetailResponse(100L, ApprovalType.CONTRACT_CHANGE, "RENEWAL", "강남빌딩 302호 · 가나상사",
+                status, 10L, null, null, 2L, "피엠", 7L, "경영진", null, null, null, null, null, null, List.of());
     }
 
     private org.springframework.test.web.servlet.request.RequestPostProcessor role(String role) {
