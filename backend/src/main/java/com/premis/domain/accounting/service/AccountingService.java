@@ -12,11 +12,13 @@ import com.premis.domain.accounting.repository.AccountCodeRepository;
 import com.premis.domain.accounting.repository.JournalEntryRepository;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -38,7 +40,7 @@ public class AccountingService {
     }
 
     // 청구 -> 차변 : 미수금 / 대변 : 임대수익·관리비수익·부가세예수금
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public Long postCharge(ChargeJournalRequest request) {
         checkPositive(request.totalAmount());
 
@@ -51,6 +53,22 @@ public class AccountingService {
         entry.credit(account(JournalAccount.RENT_REVENUE), request.rentSupplyAmount());
         entry.credit(account(JournalAccount.MGMT_REVENUE), request.mgmtSupplyAmount());
         entry.credit(account(JournalAccount.VAT_PAYABLE), request.vatAmount());
+
+        return save(entry);
+    }
+
+    // 수납 -> 차변 : 보통예금 / 대변 : 미수금
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long postReceipt(Long allocationId, Long buildingId, LocalDate depositDate, BigDecimal amount) {
+        checkPositive(amount);
+
+        JournalEntry entry = JournalEntry.receipt(
+                allocationId,
+                buildingId,
+                YearMonth.from(depositDate),
+                LocalDate.now(SEOUL));
+        entry.debit(account(JournalAccount.BANK_DEPOSIT), amount);
+        entry.credit(account(JournalAccount.RECEIVABLE), amount);
 
         return save(entry);
     }
