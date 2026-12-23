@@ -1467,4 +1467,50 @@ public class NoiServiceTest {
         verify(monthCloseRepository).findById(input.month());
         verify(buildingMonthKpiRepository, never()).save(any());
     }
+
+    // 활성 건물의 KPI가 모두 계산된 월은 마감을 확정한다.
+    @Test
+    void confirmsMonthCloseWhenAllActiveBuildingsHaveKpi() {
+        var targetMonth = YearMonth.of(2026, 1);
+        var month = targetMonth.atDay(1);
+        when(monthCloseRepository.findById(month)).thenReturn(Optional.of(monthClose));
+        when(buildingRepository.findAllActiveBuildingIds()).thenReturn(List.of(1L, 2L));
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(1L, month)).thenReturn(true);
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(2L, month)).thenReturn(true);
+
+        var result = noiService.confirmMonthClose(targetMonth, 10L);
+
+        assertThat(result).isSameAs(monthClose);
+        verify(monthClose).confirm(10L);
+    }
+
+    // KPI가 계산되지 않은 활성 건물이 있으면 마감을 확정하지 않는다.
+    @Test
+    void rejectsMonthCloseWhenKpiIsMissing() {
+        var targetMonth = YearMonth.of(2026, 1);
+        var month = targetMonth.atDay(1);
+        when(monthCloseRepository.findById(month)).thenReturn(Optional.of(monthClose));
+        when(buildingRepository.findAllActiveBuildingIds()).thenReturn(List.of(1L, 2L));
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(1L, month)).thenReturn(true);
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(2L, month)).thenReturn(false);
+
+        assertThatThrownBy(() -> noiService.confirmMonthClose(targetMonth, 10L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("KPI가 계산되지 않은 건물이 있습니다. buildingIds=[2]");
+
+        verify(monthClose, never()).confirm(any());
+    }
+
+    // 마감 정보가 없는 월은 확정할 수 없다.
+    @Test
+    void rejectsMonthCloseWhenMonthCloseIsMissing() {
+        var targetMonth = YearMonth.of(2026, 1);
+        when(monthCloseRepository.findById(targetMonth.atDay(1))).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> noiService.confirmMonthClose(targetMonth, 10L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("마감 정보가 없는 월입니다.");
+
+        verifyNoInteractions(buildingRepository, buildingMonthKpiRepository);
+    }
 }

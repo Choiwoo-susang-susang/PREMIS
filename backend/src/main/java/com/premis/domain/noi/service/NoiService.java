@@ -295,8 +295,22 @@ public class NoiService {
             Long userId
     ) {
         var month = targetMonth.atDay(1);
-        var kpi = monthCloseRepository.findById(month)
-                .orElseThrow();
-        
+        var monthClose = monthCloseRepository.findById(month)
+                .orElseThrow(() -> new IllegalStateException("마감 정보가 없는 월입니다."));
+
+        // TODO: BatchRun(F-10) 구현 후 month_close.batch_run_id의 배치 상태가 SUCCESS인지 검증 추가
+        // 활성 건물 중 해당 월 KPI가 계산되지 않은 건물이 있으면 마감할 수 없다.
+        var notCalculatedBuildingIds = buildingRepository.findAllActiveBuildingIds().stream()
+                .filter(buildingId -> !buildingMonthKpiRepository.existsByBuildingIdAndMonth(buildingId, month))
+                .toList();
+
+        if (!notCalculatedBuildingIds.isEmpty()) {
+            throw new IllegalStateException("KPI가 계산되지 않은 건물이 있습니다. buildingIds=" + notCalculatedBuildingIds);
+        }
+
+        // 상태 변경은 엔티티가 처리하고, 트랜잭션 종료 시 변경 감지로 저장된다.
+        monthClose.confirm(userId);
+        return monthClose;
+
     }
 }

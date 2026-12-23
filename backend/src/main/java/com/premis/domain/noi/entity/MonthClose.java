@@ -38,7 +38,7 @@ public class MonthClose extends BaseEntity {
     @Column(name = "closed_at")
     private OffsetDateTime closedAt;
 
-    // 월마감을 확정하고 확장자와 확정일시를 기록한다.
+    // 월마감을 확정하고 확정자와 확정일시를 기록한다.
     public void confirm(Long userId) {
         if (this.status ==MonthCloseStatus.LOCKED){
             throw new IllegalStateException("이미 마감되어 있습니다.");
@@ -46,5 +46,15 @@ public class MonthClose extends BaseEntity {
         this.status = MonthCloseStatus.LOCKED;
         this.closedBy = userId;
         this.closedAt = OffsetDateTime.now();
+    }
+
+    // 확정된 월마감을 취소하고 확정자와 확정일시를 지운다.
+    public void cancel() {
+        if (this.status !=MonthCloseStatus.LOCKED){
+            throw new IllegalStateException("마감이 확정되지 않은 월은 취소할 수 없습니다.");
+        }
+        this.status = MonthCloseStatus.OPEN;
+        this.closedBy = null;
+        this.closedAt = null;
     }
 }
