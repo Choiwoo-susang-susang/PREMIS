@@ -96,6 +96,44 @@ public interface MonthlyKpiAggregationRepository
             @Param("baseDate") LocalDate baseDate
     );
 
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM app.expense_entry e
+                JOIN app.expense_category ec on ec.id = e.category_id
+                WHERE e.building_id = :buildingId
+                  AND e.expense_month = :month
+                  AND e.status = 'ACTIVE'
+                  AND ec.is_capex = false
+                    AND ec.is_lease_payment = false
+            )
+            """, nativeQuery = true)
+    boolean existsMonthlyOperatingExpense(
+            @Param("buildingId") Long buildingId,
+            @Param("month") LocalDate month
+    );
+
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM app.expense_entry e
+                WHERE e.building_id = :buildingId
+                  AND e.expense_month = :month
+                  AND e.status = 'ACTIVE'
+                  AND EXISTS (
+                      SELECT 1
+                      FROM app.expense_category ec
+                      WHERE ec.id = e.category_id
+                        AND ec.is_lease_payment = true
+                        AND ec.is_capex = false
+                  )
+            )
+            """, nativeQuery = true
+   )
+   boolean existsMonthlyLeasePayment(
+            @Param("buildingId") Long buildingId,
+            @Param("month") LocalDate month
+    );
 
     interface MonthlyIncomeProjection {
         BigDecimal getRentIncome();

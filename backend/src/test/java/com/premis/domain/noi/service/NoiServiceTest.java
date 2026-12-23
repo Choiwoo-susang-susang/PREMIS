@@ -5,9 +5,11 @@ package com.premis.domain.noi.service;
  1217_김암_호실 수 기준 공실률과 면적 기준 점유율을 구분해 검증
  */
 
+import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
+import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository;
 import org.assertj.core.api.ObjectAssert;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,6 +36,11 @@ public class NoiServiceTest {
 
     @Mock
     private BuildingMonthKpiRepository buildingMonthKpiRepository;
+    @Mock
+    private MonthlyKpiAggregationRepository monthlyKpiAggregationRepository;
+
+    @Mock
+    private BuildingRepository buildingRepository;
 
     @InjectMocks
     private NoiService noiService;
@@ -100,7 +107,7 @@ public class NoiServiceTest {
 
     // 총수익과 운영비가 같으면 NOI는 0원이다.
     @Test
-    void returnsZeroNoiWhenIncomeEqualsExpenses(){
+    void returnsZeroNoiWhenIncomeEqualsExpenses() {
         BigDecimal rentalIncome, managementFee, operatingExpense;
         rentalIncome = BigDecimal.valueOf(100000);
         managementFee = BigDecimal.valueOf(200000);
@@ -230,7 +237,7 @@ public class NoiServiceTest {
     void getBuildingMonthKpiSuccessfully() {
         // given
         Long buildingId = 1L;
-        LocalDate month = LocalDate.of(2026, 12,1);
+        LocalDate month = LocalDate.of(2026, 12, 1);
 
         BuildingMonthKpi kpi = BuildingMonthKpi.builder()
                 .buildingId(buildingId)
@@ -263,6 +270,7 @@ public class NoiServiceTest {
 
         verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
     }
+
     // 기간별 조회 성공
     @Test
     void getBuildingMonthKpisSuccessfully() {
@@ -291,7 +299,7 @@ public class NoiServiceTest {
     private BuildingMonthKpi createKpi(
             Long buildingId,
             LocalDate month
-    ){
+    ) {
         return BuildingMonthKpi.builder()
                 .buildingId(buildingId)
                 .month(month)
@@ -304,10 +312,10 @@ public class NoiServiceTest {
     void returnsEmptyListWhenNoKpisExist() {
         // given
         var buildingId = 1L;
-        var startMonth = LocalDate.of(2026,1,1);
+        var startMonth = LocalDate.of(2026, 1, 1);
         var endMonth = LocalDate.of(2026, 3, 1);
         Mockito.when(buildingMonthKpiRepository
-                .findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth))
+                        .findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth))
                 .thenReturn(List.of());
 
         var result = noiService.getBuildingMonthKpis(buildingId, startMonth, endMonth);
@@ -315,20 +323,22 @@ public class NoiServiceTest {
         assertThat(result).isEmpty();
         verify(buildingMonthKpiRepository).findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth);
     }
+
     // 시작 월이 종료 월보다 늦으면 예외가 발생하고 DB를 조회하지 않는다.
     @Test
     void throwsExceptionWhenStartMonthIsAfterEndMonth() {
         // given
         var buildingId = 1L;
-        var startMonth = LocalDate.of(2026,3,1);
+        var startMonth = LocalDate.of(2026, 3, 1);
         var endMonth = LocalDate.of(2026, 1, 1);
 
-        assertThatThrownBy(()-> noiService.getBuildingMonthKpis(buildingId, startMonth, endMonth))
+        assertThatThrownBy(() -> noiService.getBuildingMonthKpis(buildingId, startMonth, endMonth))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("시작 월은 종료 월보다 늦을 수 없습니다.");
         verifyNoInteractions(buildingMonthKpiRepository);
 
     }
+
     @Test
     void allowsSameStartAndEndMonth() {
         // given
@@ -338,11 +348,12 @@ public class NoiServiceTest {
 
         Mockito.when(buildingMonthKpiRepository.findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, month, month)).thenReturn(kpis);
         // when
-        var result = noiService.getBuildingMonthKpis(buildingId,month,month);
+        var result = noiService.getBuildingMonthKpis(buildingId, month, month);
         // then
         assertThat(result).hasSize(1).containsExactlyElementsOf(kpis);
         verify(buildingMonthKpiRepository).findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, month, month);
     }
+
     // 전월 대비 NOI가 증가하면 양수 증감액을 반환한다.
     @ParameterizedTest
     @CsvSource({
@@ -351,10 +362,10 @@ public class NoiServiceTest {
             "8000000, 8000000, 0"
     })
     void returnsNoiChange(
-                    BigDecimal currentNoi,
-                    BigDecimal previousNoi,
-                    BigDecimal expected
-            ) {
+            BigDecimal currentNoi,
+            BigDecimal previousNoi,
+            BigDecimal expected
+    ) {
         // 기존 증가 테스트 활용
 
         var buildingId = 1L;
@@ -385,6 +396,7 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
         verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month.minusMonths(1));
     }
+
     // 전월 KPI가 존재하지 않으면 증감액을 반환하지 않는다.
     @Test
     void returnsEmptyWhenPreviousKpiDoesNotExist() {
@@ -410,7 +422,7 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month.minusMonths(1));
     }
 
-// 당월 KPI가 존재하지 않으면 예외가 발생한다.
+    // 당월 KPI가 존재하지 않으면 예외가 발생한다.
     @Test
     void throwsExceptionWhenCurrentKpiDoesNotExist() {
         var buildingId = 1L;
@@ -457,8 +469,8 @@ public class NoiServiceTest {
                 .expenseRegistered(previousRegistered)
                 .build();
 
-        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId,month)).thenReturn(Optional.of(currentMonthKpi));
-        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId,month.minusMonths(1))).thenReturn(Optional.of(previousMonthKpi));
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month)).thenReturn(Optional.of(currentMonthKpi));
+        Mockito.when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month.minusMonths(1))).thenReturn(Optional.of(previousMonthKpi));
         // when
         var result = noiService.getNoiChange(buildingId, month);
         // then
@@ -466,6 +478,7 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month);
         verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, month.minusMonths(1));
     }
+
     // 1월 조회 시 전년도 12월의 NOI와 비교한다.
     @Test
     void comparesJanuaryWithPreviousDecember() {
@@ -506,7 +519,7 @@ public class NoiServiceTest {
     void returnsKpisForSpecificBuilding() {
         // given
         var buildingId = 1L;
-        var fromMonth = YearMonth.of(2026,1);
+        var fromMonth = YearMonth.of(2026, 1);
         var toMonth = YearMonth.of(2026, 2);
 
         var fromKpi = BuildingMonthKpi
@@ -589,14 +602,14 @@ public class NoiServiceTest {
         var toMonth = YearMonth.of(2026, 2);
         var january = fromMonth.atDay(1);
         var february = toMonth.atDay(1);
-        Mockito.when(buildingMonthKpiRepository.findAllByMonthBetweenOrderByMonthAsc(january,february)).thenReturn(List.of());
+        Mockito.when(buildingMonthKpiRepository.findAllByMonthBetweenOrderByMonthAsc(january, february)).thenReturn(List.of());
 
 
         // when
         var result = noiService.getKpis(null, fromMonth, toMonth);
         // then
         assertThat(result).isEmpty();
-        verify(buildingMonthKpiRepository).findAllByMonthBetweenOrderByMonthAsc(january,february);
+        verify(buildingMonthKpiRepository).findAllByMonthBetweenOrderByMonthAsc(january, february);
     }
 
     // 시작월이 종료월보다 늦으면 저장소를 조회하기 전에 예외를 던진다.
@@ -780,5 +793,586 @@ public class NoiServiceTest {
 
         verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month());
         verify(buildingMonthKpiRepository, never()).save(any());
+    }
+
+    private final Long buildingId = 1L;
+    private final YearMonth targetMonth = YearMonth.of(2026, 1);
+    private final LocalDate monthStart = targetMonth.atDay(1);
+    private final LocalDate monthEnd = targetMonth.atEndOfMonth();
+
+    @Test
+    void aggregatesMonthlyKpi() {
+        //given
+        var income = mock(MonthlyKpiAggregationRepository.MonthlyIncomeProjection.class);
+        when(income.getRentIncome()).thenReturn(BigDecimal.valueOf(10_000_000));
+        when(income.getMgmtIncome()).thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(3_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyIncome(buildingId, monthStart))
+                .thenReturn(income);
+        when(monthlyKpiAggregationRepository.findMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(4_000_000));
+        when(monthlyKpiAggregationRepository.countTotalUnits(buildingId))
+                .thenReturn(10L);
+        when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
+                .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(true);
+        when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(true);
+
+        // when
+        var result = noiService.aggregateMonthlyKpi(buildingId, targetMonth);
+        // then
+        assertThat(result.buildingId()).isEqualTo(buildingId);
+        assertThat(result.month()).isEqualTo(monthStart);
+        assertThat(result.rentIncome()).isEqualByComparingTo("10000000");
+        assertThat(result.mgmtIncome()).isEqualByComparingTo("2000000");
+        assertThat(result.operatingExpense()).isEqualByComparingTo("3000000");
+        assertThat(result.leasePayment()).isEqualByComparingTo("4000000");
+        assertThat(result.otherIncome()).isZero();
+        assertThat(result.totalUnits()).isEqualTo(10);
+        assertThat(result.vacantUnits()).isEqualTo(2);
+        assertThat(result.expenseRegistered()).isTrue();
+        assertThat(result.masterLeaseRegistered()).isTrue();
+    }
+
+    // 운영비가 미등록된 경우 운영비는 0원이고 등록여부는 false이다.
+    @Test
+    void aggregatesMonthlyKpiWhenOperatingExpenseIsMissing() {
+        //given
+        var income = mock(MonthlyKpiAggregationRepository.MonthlyIncomeProjection.class);
+        when(income.getRentIncome()).thenReturn(BigDecimal.valueOf(10_000_000));
+        when(income.getMgmtIncome()).thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(BigDecimal.ZERO);
+        when(monthlyKpiAggregationRepository.findMonthlyIncome(buildingId, monthStart))
+                .thenReturn(income);
+        when(monthlyKpiAggregationRepository.findMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(4_000_000));
+        when(monthlyKpiAggregationRepository.countTotalUnits(buildingId))
+                .thenReturn(10L);
+        when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
+                .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(true);
+        when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(false);
+
+        // when
+        var result = noiService.aggregateMonthlyKpi(buildingId, targetMonth);
+        // then
+        assertThat(result.operatingExpense()).isZero();
+        assertThat(result.expenseRegistered()).isFalse();
+        assertThat(result.masterLeaseRegistered()).isTrue();
+    }
+
+    // 임대인 지급액이 미등록된경우 임대인 지급액은 0원이고 등록여부는 false이다.
+    @Test
+    void aggregatesMonthlyKpiWhenLeasePaymentIsMissing() {
+        //given
+        var income = mock(MonthlyKpiAggregationRepository.MonthlyIncomeProjection.class);
+        when(income.getRentIncome()).thenReturn(BigDecimal.valueOf(10_000_000));
+        when(income.getMgmtIncome()).thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(3_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyIncome(buildingId, monthStart))
+                .thenReturn(income);
+        when(monthlyKpiAggregationRepository.findMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(BigDecimal.ZERO);
+        when(monthlyKpiAggregationRepository.countTotalUnits(buildingId))
+                .thenReturn(10L);
+        when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
+                .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(false);
+        when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(true);
+        // when
+        var result = noiService.aggregateMonthlyKpi(buildingId, targetMonth);
+        // then
+        assertThat(result.leasePayment()).isZero();
+        assertThat(result.masterLeaseRegistered()).isFalse();
+        assertThat(result.expenseRegistered()).isTrue();
+    }
+
+    // 월별 데이터를 집계한 후 신규 KPI를 저장한다.
+    @Test
+    void aggregatesAndSavesMonthlyKpi() {
+        // given
+        var income = mock(MonthlyKpiAggregationRepository.MonthlyIncomeProjection.class);
+        when(income.getRentIncome()).thenReturn(BigDecimal.valueOf(10_000_000));
+        when(income.getMgmtIncome()).thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(3_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyIncome(buildingId, monthStart))
+                .thenReturn(income);
+        when(monthlyKpiAggregationRepository.findMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(4_000_000));
+        when(monthlyKpiAggregationRepository.countTotalUnits(buildingId))
+                .thenReturn(10L);
+        when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
+                .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(true);
+        when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(true);
+        when(buildingMonthKpiRepository
+                .existsByBuildingIdAndMonth(buildingId, monthStart))
+                .thenReturn(false);
+        when(buildingMonthKpiRepository.save(any(BuildingMonthKpi.class)))
+                .thenAnswer(invocation-> invocation.getArgument(0));
+
+        // when
+        var result = noiService.aggregateAndSaveMonthlyKpi(buildingId, targetMonth);
+
+        // then
+        assertThat(result.getBuildingId()).isEqualTo(buildingId);
+        assertThat(result.getMonth()).isEqualTo(monthStart);
+        assertThat(result.getRentIncome()).isEqualByComparingTo("10000000");
+        assertThat(result.getMgmtIncome()).isEqualByComparingTo("2000000");
+        assertThat(result.getOperatingExpense()).isEqualByComparingTo("3000000");
+        assertThat(result.getLeasePayment()).isEqualByComparingTo("4000000");
+        assertThat(result.getOtherIncome()).isZero();
+        assertThat(result.getTotalUnits()).isEqualTo(10);
+        assertThat(result.getVacantUnits()).isEqualTo(2);
+        assertThat(result.getExpenseRegistered()).isTrue();
+        assertThat(result.getMasterLeaseRegistered()).isTrue();
+        assertThat(result.getNoi()).isEqualByComparingTo("9000000");
+        assertThat(result.getSubleaseProfit()).isEqualByComparingTo("5000000");
+        verify(buildingMonthKpiRepository).existsByBuildingIdAndMonth(buildingId, monthStart);
+        verify(buildingMonthKpiRepository).save(any(BuildingMonthKpi.class));
+        verify(monthlyKpiAggregationRepository).findMonthlyOperatingExpense(buildingId, monthStart);
+        verify(monthlyKpiAggregationRepository).findMonthlyIncome(buildingId, monthStart);
+        verify(monthlyKpiAggregationRepository).findMonthlyLeasePayment(buildingId, monthStart);
+        verify(monthlyKpiAggregationRepository).countTotalUnits(buildingId);
+        verify(monthlyKpiAggregationRepository).countVacantUnits(buildingId, monthEnd);
+        verify(monthlyKpiAggregationRepository).existsMonthlyLeasePayment(buildingId, monthStart);
+        verify(monthlyKpiAggregationRepository).existsMonthlyOperatingExpense(buildingId, monthStart);
+    }
+
+    // 월별 데이터를 재집계하여 기존 KPI를 갱신한다.
+    @Test
+    void aggregatesAndRecalculatesMonthlyKpi() {
+
+        var income = mock(MonthlyKpiAggregationRepository.MonthlyIncomeProjection.class);
+        when(income.getRentIncome()).thenReturn(BigDecimal.valueOf(10_000_000));
+        when(income.getMgmtIncome()).thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(3_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyIncome(buildingId, monthStart))
+                .thenReturn(income);
+        when(monthlyKpiAggregationRepository.findMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(4_000_000));
+        when(monthlyKpiAggregationRepository.countTotalUnits(buildingId))
+                .thenReturn(10L);
+        when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
+                .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(true);
+        when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(true);
+        var existingKpi = BuildingMonthKpi.builder()
+                .id(42L)
+                .buildingId(buildingId)
+                .month(monthStart)
+                .noi(BigDecimal.valueOf(7_000_000))
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, monthStart))
+                .thenReturn(Optional.of(existingKpi));
+        when(buildingMonthKpiRepository
+                .findByBuildingIdAndMonth(buildingId, monthStart))
+                .thenReturn(Optional.of(existingKpi));
+        // when
+        var result = noiService.aggregateAndRecalculateMonthlyKpi(buildingId, targetMonth);
+        // then
+        assertThat(result).isSameAs(existingKpi);
+        assertThat(result.getNoi()).isEqualByComparingTo("9000000");
+        assertThat(result.getSubleaseProfit()).isEqualByComparingTo("5000000");
+        assertThat(result.getOperatingExpense()).isEqualByComparingTo("3000000");
+        assertThat(result.getLeasePayment()).isEqualByComparingTo("4000000");
+        assertThat(result.getVacantUnits()).isEqualTo(2);
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId,monthStart);
+        verify(buildingMonthKpiRepository, never()).save(any());
+        verify(monthlyKpiAggregationRepository).findMonthlyOperatingExpense(buildingId, monthStart);
+        verify(monthlyKpiAggregationRepository).findMonthlyIncome(buildingId, monthStart);
+        verify(monthlyKpiAggregationRepository).findMonthlyLeasePayment(buildingId, monthStart);
+        verify(monthlyKpiAggregationRepository).countTotalUnits(buildingId);
+        verify(monthlyKpiAggregationRepository).countVacantUnits(buildingId, monthEnd);
+        verify(monthlyKpiAggregationRepository).existsMonthlyLeasePayment(buildingId, monthStart);
+        verify(monthlyKpiAggregationRepository).existsMonthlyOperatingExpense(buildingId, monthStart);
+    }
+    // 집계 후 이미 해당 월의 KPI가 존재하면 예외를 발생시킨다.
+    @Test
+    void rejectsDuplicateMonthlyKpiAfterAggregation() {
+
+        // given
+        var income = mock(MonthlyKpiAggregationRepository.MonthlyIncomeProjection.class); when(income.getRentIncome()).thenReturn(BigDecimal.valueOf(10_000_000));
+        when(income.getMgmtIncome()).thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(3_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyIncome(buildingId, monthStart))
+                .thenReturn(income);
+        when(monthlyKpiAggregationRepository.findMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(4_000_000));
+        when(monthlyKpiAggregationRepository.countTotalUnits(buildingId))
+                .thenReturn(10L);
+        when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
+                .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(true);
+        when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(true);
+        when(buildingMonthKpiRepository
+                .existsByBuildingIdAndMonth(buildingId, monthStart))
+                .thenReturn(true);
+        // when & then
+        assertThatThrownBy(()-> noiService.aggregateAndSaveMonthlyKpi(buildingId, targetMonth))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("이미 입력한 데이터입니다.");
+        verify(buildingMonthKpiRepository).existsByBuildingIdAndMonth(buildingId, monthStart);
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
+    // 집계 후 재집계할 기존 KPI가 없으면 예외를 발생시킨다.
+    @Test
+    void rejectsRecalculationAfterAggregationWhenKpiIsMissing() {
+        // given
+        var income = mock(MonthlyKpiAggregationRepository.MonthlyIncomeProjection.class); when(income.getRentIncome()).thenReturn(BigDecimal.valueOf(10_000_000));
+        when(income.getMgmtIncome()).thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(3_000_000));
+        when(monthlyKpiAggregationRepository.findMonthlyIncome(buildingId, monthStart))
+                .thenReturn(income);
+        when(monthlyKpiAggregationRepository.findMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(BigDecimal.valueOf(4_000_000));
+        when(monthlyKpiAggregationRepository.countTotalUnits(buildingId))
+                .thenReturn(10L);
+        when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
+                .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
+                .thenReturn(true);
+        when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
+                .thenReturn(true);
+        when(buildingMonthKpiRepository
+                .findByBuildingIdAndMonth(buildingId, monthStart))
+                .thenReturn(Optional.empty());
+        // When & Then
+        assertThatThrownBy(()-> noiService.aggregateAndRecalculateMonthlyKpi(buildingId, targetMonth))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("해당월의 KPI가 없습니다.");
+        verify(buildingMonthKpiRepository)
+                .findByBuildingIdAndMonth(buildingId,monthStart);
+        verify(buildingMonthKpiRepository, never())
+                .save(any());
+    }
+    // 전월 KPI가 존재하면 신규 저장 시 전월 대비 NOI 증감액을 반영한다.
+    @Test
+    void savesMonthlyKpiWithNoiChangeWhenPreviousKpiExists() {
+        var input = monthlyKpiInput();
+        var previous = BuildingMonthKpi.builder()
+                .buildingId(input.buildingId()).month(input.month().minusMonths(1))
+                .noi(BigDecimal.valueOf(7000000))
+                .expenseRegistered(true)
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1)))
+                .thenReturn(Optional.of(previous));
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(false);
+        when(buildingMonthKpiRepository.save(any(BuildingMonthKpi.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // when
+        var result = noiService.saveMonthlyKpi(input);
+        // then
+        assertThat(result.getComparable()).isTrue();
+        assertThat(result.getNoiChange()).isEqualByComparingTo("2500000");
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1));
+        verify(buildingMonthKpiRepository).existsByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository).save(any(BuildingMonthKpi.class));
+    }
+
+    // 전월 KPI가 존재하면 재집계 시 전월 대비 NOI 증감액을 갱신한다.
+    @Test
+    void recalculatesNoiChangeWhenPreviousKpiExists() {
+        var input = monthlyKpiInput();
+        var previous = BuildingMonthKpi.builder()
+                .buildingId(input.buildingId()).month(input.month().minusMonths(1))
+                .noi(BigDecimal.valueOf(7000000))
+                .expenseRegistered(true)
+                .build();
+        var existing = BuildingMonthKpi.builder()
+                .id(42L)
+                .buildingId(input.buildingId()).month(input.month())
+                .noi(BigDecimal.valueOf(8000000))
+                .expenseRegistered(true)
+                .comparable(true)
+                .noiChange(BigDecimal.valueOf(1000000))
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1)))
+                .thenReturn(Optional.of(previous));
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(Optional.of(existing));
+
+        // when
+        var result = noiService.recalculateMonthlyKpi(input);
+        // then
+        assertThat(result).isSameAs(existing);
+        assertThat(result.getComparable()).isTrue();
+        assertThat(result.getNoiChange()).isEqualByComparingTo("2500000");
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1));
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
+
+    @Test
+    void recalculatesNoiChangeWhenPreviousKpiIsMissing() {
+        var input = monthlyKpiInput();
+        var existing = BuildingMonthKpi.builder()
+                .id(42L)
+                .buildingId(input.buildingId()).month(input.month())
+                .noi(BigDecimal.valueOf(8000000))
+                .expenseRegistered(true)
+                .comparable(true)
+                .noiChange(BigDecimal.valueOf(1000000))
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1)))
+                .thenReturn(Optional.empty());
+        when(buildingMonthKpiRepository
+                .findByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(Optional.of(existing));
+
+        // when
+        var result = noiService.recalculateMonthlyKpi(input);
+        // then
+        assertThat(result).isSameAs(existing);
+        assertThat(result.getComparable()).isFalse();
+        assertThat(result.getNoiChange()).isNull();
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1));
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
+    // 전월 운영비가 미등록된 경우 재집계 시 NOI를 비교하지 않는다.
+    @Test
+    void recalculatesAsNotComparableWhenPreviousExpenseIsMissing() {
+        var input = monthlyKpiInput();
+        var previous = BuildingMonthKpi.builder()
+                .buildingId(input.buildingId()).month(input.month().minusMonths(1))
+                .noi(BigDecimal.valueOf(7000000))
+                .expenseRegistered(false)
+                .build();
+        var existing = BuildingMonthKpi.builder()
+                .id(42L)
+                .buildingId(input.buildingId()).month(input.month())
+                .noi(BigDecimal.valueOf(8000000))
+                .expenseRegistered(true)
+                .comparable(true)
+                .noiChange(BigDecimal.valueOf(1000000))
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1)))
+                .thenReturn(Optional.of(previous));
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(Optional.of(existing));
+
+        // when
+        var result = noiService.recalculateMonthlyKpi(input);
+        // then
+        assertThat(result).isSameAs(existing);
+        assertThat(result.getComparable()).isFalse();
+        assertThat(result.getNoiChange()).isNull();
+        assertThat(result.getExpenseRegistered()).isTrue();
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1));
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
+
+    // 활성 건물 두개의 월별 KPI를 각각 집계한다.
+    @Test
+    void aggregateMonthlyKpisForAllActiveBuildings() {
+        // given
+        mockTwoActiveBuildings();
+        // when
+        var result = noiService.aggregateAllMonthlyKpis(targetMonth);
+        // then
+        assertThat(result).hasSize(2);
+        var first = result.getFirst();
+        var second = result.getLast();
+
+        assertThat(first.buildingId()).isEqualTo(1L);
+        assertThat(first.month()).isEqualTo(monthStart);
+        assertThat(first.rentIncome()).isEqualByComparingTo("10000000");
+        assertThat(first.mgmtIncome()).isEqualByComparingTo("2000000");
+        assertThat(first.operatingExpense()).isEqualByComparingTo("3000000");
+        assertThat(first.leasePayment()).isEqualByComparingTo("4000000");
+        assertThat(first.totalUnits()).isEqualTo(10);
+        assertThat(first.vacantUnits()).isEqualTo(2);
+        assertThat(first.expenseRegistered()).isTrue();
+
+        assertThat(second.buildingId()).isEqualTo(2L);
+        assertThat(second.month()).isEqualTo(monthStart);
+        assertThat(second.rentIncome()).isEqualByComparingTo("20000000");
+        assertThat(second.mgmtIncome()).isEqualByComparingTo("3000000");
+        assertThat(second.operatingExpense()).isEqualByComparingTo("5000000");
+        assertThat(second.leasePayment()).isEqualByComparingTo("7000000");
+        assertThat(second.totalUnits()).isEqualTo(20);
+        assertThat(second.vacantUnits()).isEqualTo(3);
+        assertThat(second.expenseRegistered()).isTrue();
+
+        verify(buildingRepository).findAllActiveBuildingIds();
+        verify(monthlyKpiAggregationRepository).findMonthlyIncome(1L, monthStart);
+        verify(monthlyKpiAggregationRepository).findMonthlyIncome(2L, monthStart);
+    }
+
+    private void mockActiveBuildingKpi(Long id, long rent, long managementFee,
+                                       long expense, long leasePayment, long units, long vacant, boolean expenseRegistered) {
+        var income = mock(MonthlyKpiAggregationRepository.MonthlyIncomeProjection.class);
+        when(income.getRentIncome()).thenReturn(BigDecimal.valueOf(rent));
+        when(income.getMgmtIncome()).thenReturn(BigDecimal.valueOf(managementFee));
+        when(monthlyKpiAggregationRepository.findMonthlyIncome(id, monthStart)).thenReturn(income);
+        when(monthlyKpiAggregationRepository.findMonthlyOperatingExpense(id, monthStart))
+                .thenReturn(BigDecimal.valueOf(expense));
+        when(monthlyKpiAggregationRepository.findMonthlyLeasePayment(id, monthStart))
+                .thenReturn(BigDecimal.valueOf(leasePayment));
+        when(monthlyKpiAggregationRepository.countTotalUnits(id)).thenReturn(units);
+        when(monthlyKpiAggregationRepository.countVacantUnits(id, monthEnd)).thenReturn(vacant);
+        when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(id, monthStart)).thenReturn(true);
+        when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(id, monthStart)).thenReturn(expenseRegistered);
+    }
+
+    // 활성 건물이 없으면 빈 리스트를 반환한다.
+    @Test
+    void returnsEmptyListWhenNoActiveBuildingsExist() {
+        when(buildingRepository.findAllActiveBuildingIds()).thenReturn(List.of());
+        var result = noiService.aggregateAllMonthlyKpis(targetMonth);
+        assertThat(result).isEmpty();
+        verify(buildingRepository).findAllActiveBuildingIds();
+        verifyNoInteractions(monthlyKpiAggregationRepository);
+    }
+
+    // 일부 건물의 운영비가 미등록되어도 전체 건물의 KPI를 집계한다.
+    @Test
+    void aggregatesAllBuildingsWhenSomeOperatingExpensesAreMissing() {
+        when(buildingRepository.findAllActiveBuildingIds()).thenReturn(List.of(1L, 2L));
+        mockActiveBuildingKpi(1L, 10_000_000, 2_000_000, 3_000_000, 4_000_000, 10L, 2L, true);
+        mockActiveBuildingKpi(2L, 20_000_000, 3_000_000, 0, 7_000_000, 20L, 3L, false);
+
+        var result = noiService.aggregateAllMonthlyKpis(targetMonth);
+
+        assertThat(result).hasSize(2);
+        var first = result.getFirst();
+        var second = result.getLast();
+
+        assertThat(first.buildingId()).isEqualTo(1L);
+        assertThat(first.operatingExpense()).isEqualByComparingTo("3000000");
+        assertThat(first.expenseRegistered()).isTrue();
+        assertThat(second.buildingId()).isEqualTo(2L);
+        assertThat(second.operatingExpense()).isZero();
+        assertThat(second.expenseRegistered()).isFalse();
+        assertThat(second.rentIncome()).isEqualByComparingTo("20000000");
+
+        verify(buildingRepository).findAllActiveBuildingIds();
+        verify(monthlyKpiAggregationRepository).findMonthlyIncome(1L, monthStart);
+        verify(monthlyKpiAggregationRepository).findMonthlyIncome(2L, monthStart);
+        verify(monthlyKpiAggregationRepository).existsMonthlyOperatingExpense(1L, monthStart);
+        verify(monthlyKpiAggregationRepository).existsMonthlyOperatingExpense(2L, monthStart);
+    }
+
+    private void mockTwoActiveBuildingsForPersistence() {
+        mockTwoActiveBuildings();
+        for (long id : List.of(1L, 2L)) {
+            when(buildingMonthKpiRepository.findByBuildingIdAndMonth(id, monthStart.minusMonths(1)))
+                    .thenReturn(Optional.empty());
+        }
+    }
+
+    private void mockTwoActiveBuildings() {
+        when(buildingRepository.findAllActiveBuildingIds()).thenReturn(List.of(1L, 2L));
+        mockActiveBuildingKpi(1L, 10_000_000, 2_000_000, 3_000_000, 4_000_000, 10L, 2L, true);
+        mockActiveBuildingKpi(2L, 20_000_000, 3_000_000, 5_000_000, 7_000_000, 20L, 3L, true);
+
+    }
+
+    private BuildingMonthKpi mockExistingMonthlyKpi(Long id) {
+        var existing = BuildingMonthKpi.builder()
+                .buildingId(id)
+                .month(monthStart)
+                .noi(BigDecimal.valueOf(1_000_000))
+                .build();
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(id, monthStart)).thenReturn(true);
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(id, monthStart))
+                .thenReturn(Optional.of(existing));
+        return existing;
+    }
+
+    // 두 건물 모두 당월 KPI가 없으면 건물별로 한 건씩 저장한다.
+    @Test
+    void savesAllMonthlyKpisWhenBothBuildingsAreNew() {
+        mockTwoActiveBuildingsForPersistence();
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(1L, monthStart)).thenReturn(false);
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(2L, monthStart)).thenReturn(false);
+        when(buildingMonthKpiRepository.save(any(BuildingMonthKpi.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = noiService.aggregateAndSaveAllMonthlyKpis(targetMonth);
+
+        var saved = ArgumentCaptor.forClass(BuildingMonthKpi.class);
+        verify(buildingMonthKpiRepository, times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).containsExactlyElementsOf(result);
+        assertThat(result).extracting(BuildingMonthKpi::getBuildingId).containsExactly(1L, 2L);
+        assertThat(result).extracting(BuildingMonthKpi::getMonth).containsOnly(monthStart);
+        assertThat(result.getFirst().getNoi()).isEqualByComparingTo("9000000");
+        assertThat(result.getLast().getNoi()).isEqualByComparingTo("18000000");
+    }
+
+    // 두 건물 모두 당월 KPI가 있으면 기존 엔티티만 갱신한다.
+    @Test
+    void recalculatesAllMonthlyKpisWhenBothBuildingsExist() {
+        mockTwoActiveBuildingsForPersistence();
+        var first = mockExistingMonthlyKpi(1L);
+        var second = mockExistingMonthlyKpi(2L);
+
+        var result = noiService.aggregateAndSaveAllMonthlyKpis(targetMonth);
+
+        assertThat(result).containsExactly(first, second);
+        assertThat(first.getNoi()).isEqualByComparingTo("9000000");
+        assertThat(second.getNoi()).isEqualByComparingTo("18000000");
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
+
+    // 당월 KPI가 있는 건물은 재집계하고 없는 건물만 신규 저장한다.
+    @Test
+    void recalculatesExistingKpiAndSavesOnlyTheNewKpi() {
+        mockTwoActiveBuildingsForPersistence();
+        var existing = mockExistingMonthlyKpi(1L);
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(2L, monthStart)).thenReturn(false);
+        when(buildingMonthKpiRepository.save(any(BuildingMonthKpi.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = noiService.aggregateAndSaveAllMonthlyKpis(targetMonth);
+
+        assertThat(result).hasSize(2);
+        assertThat(result.getFirst()).isSameAs(existing);
+        assertThat(existing.getNoi()).isEqualByComparingTo("9000000");
+        var saved = ArgumentCaptor.forClass(BuildingMonthKpi.class);
+        verify(buildingMonthKpiRepository).save(saved.capture());
+        assertThat(saved.getValue()).isSameAs(result.getLast());
+        assertThat(saved.getValue().getBuildingId()).isEqualTo(2L);
+        assertThat(saved.getValue().getMonth()).isEqualTo(monthStart);
+        assertThat(saved.getValue().getNoi()).isEqualByComparingTo("18000000");
+    }
+
+    // 활성 건물이 없으면 집계와 저장을 모두 건너뛴다.
+    @Test
+    void skipsMonthlyKpiPersistenceWhenNoBuildingsAreActive() {
+        when(buildingRepository.findAllActiveBuildingIds()).thenReturn(List.of());
+
+        var result = noiService.aggregateAndSaveAllMonthlyKpis(targetMonth);
+
+        assertThat(result).isEmpty();
+        verify(buildingRepository).findAllActiveBuildingIds();
+        verifyNoInteractions(monthlyKpiAggregationRepository, buildingMonthKpiRepository);
     }
 }

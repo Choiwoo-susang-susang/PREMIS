@@ -152,4 +152,12 @@ public class BuildingMonthKpi {
         this.noiChange = null;
         this.subleaseProfit = null;
     }
+
+    public void updateNoiChange(
+            boolean comparable,
+            BigDecimal noiChange
+    ) {
+        this.comparable = comparable;
+        this.noiChange = noiChange;
+    }
 }
