@@ -10,7 +10,9 @@ import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.dto.NoiResponse;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
+import com.premis.domain.noi.entity.MonthCloseStatus;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
+import com.premis.domain.noi.repository.MonthCloseRepository;
 import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -19,8 +21,6 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.Month;
-import java.time.Year;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +33,7 @@ public class NoiService {
     private final BuildingMonthKpiRepository buildingMonthKpiRepository;
     private final MonthlyKpiAggregationRepository monthlyKpiAggregationRepository;
     private final BuildingRepository buildingRepository;
+    private final MonthCloseRepository monthCloseRepository;
 
     // 임대료와 관리비를 합한 수입에서 운영비를 차감해 순영업소득(NOI)을 구한다.
     public BigDecimal calculateNoi(BigDecimal rentalIncome, BigDecimal managementFee, BigDecimal operatingExpense) {
@@ -149,6 +150,8 @@ public class NoiService {
 
     @Transactional
     public BuildingMonthKpi saveMonthlyKpi(MonthlyKpiInput input) {
+        // 저장전에 중복데이터 존재 여부 확인 검증
+        validateMonthNotLocked(input.month());
         if (buildingMonthKpiRepository.existsByBuildingIdAndMonth(input.buildingId(), input.month())) {
             throw new IllegalArgumentException("이미 입력한 데이터입니다.");
         }
@@ -165,12 +168,17 @@ public class NoiService {
     public BuildingMonthKpi recalculateMonthlyKpi(MonthlyKpiInput input) {
         var buildingId = input.buildingId();
         var month = input.month();
+
+        // 그월이 마감인지 미리 검증
+        validateMonthNotLocked(month);
+
         var kpi = getBuildingMonthKpi(buildingId, month);
 
         var recalculateNoi = calculateNoi(input.rentIncome(), input.mgmtIncome(), input.operatingExpense()).add(input.otherIncome());
         kpi.updateMonthlyKpi(input, recalculateNoi);
         // 재집계로 초기화된 전월 비교정보를 변경된 NOI 기준으로 다시 계산한다.
         updateNoiChange(kpi);
+
 
         return kpi;
     }
@@ -250,6 +258,9 @@ public class NoiService {
     // 활성 건물전체의 월별 KPI를 집계하고 신규저장하거나 재집계한다.
     @Transactional
     public List<BuildingMonthKpi> aggregateAndSaveAllMonthlyKpis(YearMonth targetMonth) {
+        // 마감인지 미리 검증
+        validateMonthNotLocked(targetMonth.atDay(1));
+
         var inputs = aggregateAllMonthlyKpis(targetMonth);
         return inputs.stream()
                 .map(this::saveOrRecalculateMonthlyKpi)
@@ -263,5 +274,14 @@ public class NoiService {
         return buildingMonthKpiRepository.existsByBuildingIdAndMonth(input.buildingId(), input.month()) ?
                 recalculateMonthlyKpi(input) :
                 saveMonthlyKpi(input);
+    }
+    // 마감이 확정된 월은 KPI 저장 및 재집계를 차단한다.
+    private void validateMonthNotLocked(LocalDate month){
+        var monthClose = monthCloseRepository.findById(month)
+                .orElse(null);
+
+        if (monthClose != null && monthClose.getStatus() == MonthCloseStatus.LOCKED) {
+            throw new IllegalStateException("마감이 확정된 월은 변경할 수 없습니다.");
+        }
     }
 }

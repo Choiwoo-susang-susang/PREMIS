@@ -1,4 +1,40 @@
 package com.premis.domain.noi.entity;
 
-public class MonthClose {
+import com.premis.global.common.BaseEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
+
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+
+@Getter
+@Entity
+@Table(name = "month_close", schema = "app")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class MonthClose extends BaseEntity {
+
+    @Id
+    private LocalDate month;
+
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'OPEN'")
+    @Column(name = "status", nullable = false, length = 10)
+    private MonthCloseStatus status = MonthCloseStatus.OPEN;
+
+    @Column(name = "batch_run_id")
+    private Long batchRunId;
+
+    @Column(name = "closed_by")
+    private Long closedBy;
+
+    @Column(name = "closed_at")
+    private OffsetDateTime closedAt;
 }

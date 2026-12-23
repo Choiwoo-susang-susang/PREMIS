@@ -8,13 +8,17 @@ package com.premis.domain.noi.service;
 import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
+import com.premis.domain.noi.entity.MonthClose;
+import com.premis.domain.noi.entity.MonthCloseStatus;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
+import com.premis.domain.noi.repository.MonthCloseRepository;
 import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository;
 import org.assertj.core.api.ObjectAssert;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -41,6 +45,12 @@ public class NoiServiceTest {
 
     @Mock
     private BuildingRepository buildingRepository;
+
+    @Mock
+    private MonthClose monthClose;
+
+    @Mock
+    private MonthCloseRepository monthCloseRepository;
 
     @InjectMocks
     private NoiService noiService;
@@ -1374,5 +1384,87 @@ public class NoiServiceTest {
         assertThat(result).isEmpty();
         verify(buildingRepository).findAllActiveBuildingIds();
         verifyNoInteractions(monthlyKpiAggregationRepository, buildingMonthKpiRepository);
+    }
+
+    private void mockMonthClose(LocalDate month, MonthCloseStatus status) {
+        when(monthCloseRepository.findById(month)).thenReturn(Optional.of(monthClose));
+        when(monthClose.getStatus()).thenReturn(status);
+    }
+
+    // 마감 확정 월은 중복 조회나 신규 저장 전에 차단한다.
+    @Test
+    void rejectsSavingKpiForLockedMonth() {
+        var input = monthlyKpiInput();
+        mockMonthClose(input.month(), MonthCloseStatus.LOCKED);
+
+        assertThatThrownBy(() -> noiService.saveMonthlyKpi(input))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("마감이 확정된 월은 변경할 수 없습니다.");
+
+        verifyNoInteractions(buildingMonthKpiRepository);
+    }
+
+    // 마감 확정 월은 기존 KPI를 불러와 변경하기 전에 차단한다.
+    @Test
+    void rejectsRecalculatingKpiForLockedMonth() {
+        var input = monthlyKpiInput();
+        mockMonthClose(input.month(), MonthCloseStatus.LOCKED);
+
+        assertThatThrownBy(() -> noiService.recalculateMonthlyKpi(input))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("마감이 확정된 월은 변경할 수 없습니다.");
+
+        verifyNoInteractions(buildingMonthKpiRepository);
+    }
+
+    // 마감 확정 월은 활성 건물 목록 조회와 집계를 시작하지 않는다.
+    @Test
+    void rejectsSavingAllKpisForLockedMonth() {
+        mockMonthClose(monthStart, MonthCloseStatus.LOCKED);
+
+        assertThatThrownBy(() -> noiService.aggregateAndSaveAllMonthlyKpis(targetMonth))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("마감이 확정된 월은 변경할 수 없습니다.");
+
+        verifyNoInteractions(buildingRepository, monthlyKpiAggregationRepository, buildingMonthKpiRepository);
+    }
+
+    // 현재 정책상 마감 전과 검토 중인 월에는 신규 KPI 저장을 허용한다.
+    @ParameterizedTest
+    @EnumSource(value = MonthCloseStatus.class, names = {"OPEN", "REVIEW"})
+    void savesKpiForUnlockedMonth(MonthCloseStatus status) {
+        var input = monthlyKpiInput();
+        mockMonthClose(input.month(), status);
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(false);
+        when(buildingMonthKpiRepository.save(any(BuildingMonthKpi.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = noiService.saveMonthlyKpi(input);
+
+        assertThat(result.getMonth()).isEqualTo(input.month());
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(buildingMonthKpiRepository).save(result);
+    }
+
+    // 월마감 기록이 아직 없는 월에도 기존 KPI를 재집계할 수 있다.
+    @Test
+    void recalculatesKpiWhenMonthCloseIsMissing() {
+        var input = monthlyKpiInput();
+        when(monthCloseRepository.findById(input.month())).thenReturn(Optional.empty());
+        var existing = BuildingMonthKpi.builder()
+                .buildingId(input.buildingId())
+                .month(input.month())
+                .noi(BigDecimal.ZERO)
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(Optional.of(existing));
+
+        var result = noiService.recalculateMonthlyKpi(input);
+
+        assertThat(result).isSameAs(existing);
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(monthCloseRepository).findById(input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
     }
 }
