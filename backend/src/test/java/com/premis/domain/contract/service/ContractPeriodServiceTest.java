@@ -4,6 +4,7 @@ package com.premis.domain.contract.service;
  * 1222_김주형_호실 임대 상태·공실 일수·만기 예정 계산, 진행 중인 계약 조회 테스트 추가
  */
 
+import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.building.entity.Unit;
 import com.premis.domain.building.entity.UnitStatus;
 import com.premis.domain.contract.dto.UnitContract;
@@ -159,6 +160,16 @@ class ContractPeriodServiceTest {
 
         assertThat(contractPeriodService.findUnitLeases(List.of(unit), LocalDate.of(2026, 11, 30)).get(10L))
                 .isEqualTo(new UnitLease(UnitStatus.VACANT, null, false, null, null));
+    }
+
+    @Test
+    @DisplayName("승인 대기 계약만 있는 임차인도 끝나지 않은 계약이 있는 것으로 본다")
+    void treatsPendingContractAsOpen() {
+        when(contractRepository.existsByTenantIdAndApprovalStatus(1L, ApprovalStatus.PENDING)).thenReturn(true);
+        when(contractRepository.existsByTenantIdAndApprovalStatus(2L, ApprovalStatus.PENDING)).thenReturn(false);
+
+        assertThat(contractPeriodService.hasOpenTenantContract(1L)).isTrue();
+        assertThat(contractPeriodService.hasOpenTenantContract(2L)).isFalse();
     }
 
     // 2026년 12월 11일에 등록한 호실 하나를 오늘 날짜로 계산한다

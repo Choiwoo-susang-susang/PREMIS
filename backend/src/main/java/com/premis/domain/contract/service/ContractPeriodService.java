@@ -3,10 +3,13 @@ package com.premis.domain.contract.service;
 /*
  * 1217_김주형_호실의 임대 여부 확인 생성
  * 1222_김주형_임대 상태·공실 일수·만기 예정 계산, 진행 중인 계약 조회, 기준월 추가
+ * 1222_김주형_임차인의 계약 목록, 끝나지 않은 계약 확인 추가
  */
 
+import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.building.entity.Unit;
 import com.premis.domain.building.entity.UnitStatus;
+import com.premis.domain.contract.dto.TenantContract;
 import com.premis.domain.contract.dto.UnitContract;
 import com.premis.domain.contract.dto.UnitLease;
 import com.premis.domain.contract.entity.Contract;
@@ -32,7 +35,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-// 건물 쪽에서 계약 Repository를 직접 쓰지 않도록 필요한 조회만 제공한다
+// 건물·임차인 쪽에서 계약 Repository를 직접 쓰지 않도록 필요한 조회만 제공한다
 @Service
 @Transactional(readOnly = true)
 public class ContractPeriodService {
@@ -55,6 +58,16 @@ public class ContractPeriodService {
     public boolean hasOpenContract(Collection<Long> unitIds) {
         return !unitIds.isEmpty()
                 && contractTermRepository.existsByUnitIdInAndEndDateGreaterThanEqual(unitIds, LocalDate.now(SEOUL));
+    }
+
+    // 임차인에게 승인 대기 중이거나 끝나지 않은(진행 중, 시작 전) 계약이 있으면 true
+    public boolean hasOpenTenantContract(Long tenantId) {
+        return contractRepository.existsByTenantIdAndApprovalStatus(tenantId, ApprovalStatus.PENDING)
+                || contractTermRepository.existsOpenTenantContract(tenantId, LocalDate.now(SEOUL));
+    }
+
+    public List<TenantContract> findTenantContracts(Long tenantId) {
+        return contractRepository.findTenantContracts(tenantId);
     }
 
     // 기준월을 비우거나 이번 달이면 오늘, 지난달이면 그 달 말일을 기준일로 쓴다
