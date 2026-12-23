@@ -150,6 +150,10 @@ public class NoiService {
         }
 
         var kpi = createMonthlyKpi(input);
+
+        // 신규 저장 전에 전월 대비 NOI 증감액을 반영한다.
+        updateNoiChange(kpi);
+
         return buildingMonthKpiRepository.save(kpi);
     }
 
@@ -161,6 +165,8 @@ public class NoiService {
 
         var recalculateNoi = calculateNoi(input.rentIncome(), input.mgmtIncome(), input.operatingExpense()).add(input.otherIncome());
         kpi.updateMonthlyKpi(input, recalculateNoi);
+        // 재집계로 초기화된 전월 비교정보를 변경된 NOI 기준으로 다시 계산한다.
+        updateNoiChange(kpi);
 
         return kpi;
     }
@@ -179,17 +185,17 @@ public class NoiService {
         var expenseRegistered = monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart);
         var masterLeaseRegistered = monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart);
         return new MonthlyKpiInput(
-            buildingId,
-            monthStart,
-            income.getRentIncome(),
-            income.getMgmtIncome(),
-            BigDecimal.ZERO,
-            operatingExpense,
-            Math.toIntExact(totalUnits),
-            Math.toIntExact(vacantUnits),
-            expenseRegistered,
-            leasePayment,
-            masterLeaseRegistered
+                buildingId,
+                monthStart,
+                income.getRentIncome(),
+                income.getMgmtIncome(),
+                BigDecimal.ZERO,
+                operatingExpense,
+                Math.toIntExact(totalUnits),
+                Math.toIntExact(vacantUnits),
+                expenseRegistered,
+                leasePayment,
+                masterLeaseRegistered
         );
     }
 
@@ -206,8 +212,25 @@ public class NoiService {
     public BuildingMonthKpi aggregateAndRecalculateMonthlyKpi(
             Long buildingId,
             YearMonth targetMonth
-    ){
+    ) {
         var aggregateMonthlyKpi = aggregateMonthlyKpi(buildingId, targetMonth);
         return recalculateMonthlyKpi(aggregateMonthlyKpi);
+    }
+
+    // 전월 KPI를 조회하여 비교 가능 여부와 NOI 증감액을 계산하고 당월 KPI에 반영한다.
+    private void updateNoiChange(BuildingMonthKpi currentKpi) {
+
+
+        // 최초 집계 월에는 전월 자료가 없을 수 있어 저장소에서 직접 조회한다.
+        var previousMonthKpi = buildingMonthKpiRepository.findByBuildingIdAndMonth(currentKpi.getBuildingId(), currentKpi.getMonth().minusMonths(1)).orElse(null);
+
+        // 비교 가능 여부
+        var comparable = isComparable(currentKpi, previousMonthKpi);
+        // 비교할 수 없는 경우는 null로, 두 달의 NOI가 같은 경우는 0원으로 구분한다.
+
+        var noiChange = comparable ?
+                calculateNoiChange(currentKpi.getNoi(), previousMonthKpi.getNoi())
+                : null;
+        currentKpi.updateNoiChange(comparable, noiChange);
     }
 }

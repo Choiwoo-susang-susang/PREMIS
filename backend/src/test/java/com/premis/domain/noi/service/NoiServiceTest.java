@@ -1060,5 +1060,127 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository, never())
                 .save(any());
     }
+    // 전월 KPI가 존재하면 신규 저장 시 전월 대비 NOI 증감액을 반영한다.
+    @Test
+    void savesMonthlyKpiWithNoiChangeWhenPreviousKpiExists() {
+        var input = monthlyKpiInput();
+        var previous = BuildingMonthKpi.builder()
+                .buildingId(input.buildingId()).month(input.month().minusMonths(1))
+                .noi(BigDecimal.valueOf(7000000))
+                .expenseRegistered(true)
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1)))
+                .thenReturn(Optional.of(previous));
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(false);
+        when(buildingMonthKpiRepository.save(any(BuildingMonthKpi.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
+        // when
+        var result = noiService.saveMonthlyKpi(input);
+        // then
+        assertThat(result.getComparable()).isTrue();
+        assertThat(result.getNoiChange()).isEqualByComparingTo("2500000");
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1));
+        verify(buildingMonthKpiRepository).existsByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository).save(any(BuildingMonthKpi.class));
+    }
+
+    // 전월 KPI가 존재하면 재집계 시 전월 대비 NOI 증감액을 갱신한다.
+    @Test
+    void recalculatesNoiChangeWhenPreviousKpiExists() {
+        var input = monthlyKpiInput();
+        var previous = BuildingMonthKpi.builder()
+                .buildingId(input.buildingId()).month(input.month().minusMonths(1))
+                .noi(BigDecimal.valueOf(7000000))
+                .expenseRegistered(true)
+                .build();
+        var existing = BuildingMonthKpi.builder()
+                .id(42L)
+                .buildingId(input.buildingId()).month(input.month())
+                .noi(BigDecimal.valueOf(8000000))
+                .expenseRegistered(true)
+                .comparable(true)
+                .noiChange(BigDecimal.valueOf(1000000))
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1)))
+                .thenReturn(Optional.of(previous));
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(Optional.of(existing));
+
+        // when
+        var result = noiService.recalculateMonthlyKpi(input);
+        // then
+        assertThat(result).isSameAs(existing);
+        assertThat(result.getComparable()).isTrue();
+        assertThat(result.getNoiChange()).isEqualByComparingTo("2500000");
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1));
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
+
+    @Test
+    void recalculatesNoiChangeWhenPreviousKpiIsMissing() {
+        var input = monthlyKpiInput();
+        var existing = BuildingMonthKpi.builder()
+                .id(42L)
+                .buildingId(input.buildingId()).month(input.month())
+                .noi(BigDecimal.valueOf(8000000))
+                .expenseRegistered(true)
+                .comparable(true)
+                .noiChange(BigDecimal.valueOf(1000000))
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1)))
+                .thenReturn(Optional.empty());
+        when(buildingMonthKpiRepository
+                .findByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(Optional.of(existing));
+
+        // when
+        var result = noiService.recalculateMonthlyKpi(input);
+        // then
+        assertThat(result).isSameAs(existing);
+        assertThat(result.getComparable()).isFalse();
+        assertThat(result.getNoiChange()).isNull();
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1));
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
+    // 전월 운영비가 미등록된 경우 재집계 시 NOI를 비교하지 않는다.
+    @Test
+    void recalculatesAsNotComparableWhenPreviousExpenseIsMissing() {
+        var input = monthlyKpiInput();
+        var previous = BuildingMonthKpi.builder()
+                .buildingId(input.buildingId()).month(input.month().minusMonths(1))
+                .noi(BigDecimal.valueOf(7000000))
+                .expenseRegistered(false)
+                .build();
+        var existing = BuildingMonthKpi.builder()
+                .id(42L)
+                .buildingId(input.buildingId()).month(input.month())
+                .noi(BigDecimal.valueOf(8000000))
+                .expenseRegistered(true)
+                .comparable(true)
+                .noiChange(BigDecimal.valueOf(1000000))
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1)))
+                .thenReturn(Optional.of(previous));
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(Optional.of(existing));
+
+        // when
+        var result = noiService.recalculateMonthlyKpi(input);
+        // then
+        assertThat(result).isSameAs(existing);
+        assertThat(result.getComparable()).isFalse();
+        assertThat(result.getNoiChange()).isNull();
+        assertThat(result.getExpenseRegistered()).isTrue();
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month().minusMonths(1));
+        verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(input.buildingId(), input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
 }
