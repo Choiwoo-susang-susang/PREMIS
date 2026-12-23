@@ -4,6 +4,7 @@ package com.premis.domain.approval.repository;
 /*
  * 1221_백종민_결재함 목록 조회 (상태·종류·수신자·상신자 조건)
  * 1222_백종민_처리할 결재를 잠그고 찾기 추가
+ * 1223_백종민_이미 대기 중인 결재가 있는지 확인하는 조회 추가
  */
 
 
@@ -41,4 +42,11 @@ public interface ApprovalRepository extends JpaRepository<Approval, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Approval a where a.id = :id")
     Optional<Approval> findByIdForUpdate(@Param("id") Long id);
+
+    // 상신용. 같은 대상에 대기 중인 결재가 이미 있는지 확인
+    boolean existsByContractIdAndStatus(Long contractId, ApprovalStatus status);
+
+    boolean existsByMasterLeaseIdAndStatus(Long masterLeaseId, ApprovalStatus status);
+
+    boolean existsByReportIdAndStatus(Long reportId, ApprovalStatus status);
 }
