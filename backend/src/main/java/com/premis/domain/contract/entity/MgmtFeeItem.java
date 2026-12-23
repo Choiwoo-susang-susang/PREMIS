@@ -1,7 +1,9 @@
 package com.premis.domain.contract.entity;
 
 /*
- * 1223_김주형_관리비 항목 엔티티 생성
+ * 1222_백종민_관리비 항목이 있는지 확인할 때 쓰는 엔티티 추가
+ * 1223_백종민_결재 화면에 보여 줄 관리비 항목 이름 추가
+ * 1223_김주형_코드, 과세 여부, 사용 여부 추가
  */
 
 import com.premis.global.common.BaseEntity;
@@ -19,7 +21,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "mgmt_fee_item", schema = "app")
-public class MgmtFeeItem extends BaseEntity{
+public class MgmtFeeItem extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -31,7 +33,7 @@ public class MgmtFeeItem extends BaseEntity{
     @Column(nullable = false, length = 50)
     private String name;
 
-    // 부가세 과세 여부, 납부만 대행하는 전기료, 수도료는 false
+    // 부가세 과세 여부. 납부만 대행하는 전기료·수도료는 false
     @Column(name = "is_taxable", nullable = false)
     private boolean taxable;
 

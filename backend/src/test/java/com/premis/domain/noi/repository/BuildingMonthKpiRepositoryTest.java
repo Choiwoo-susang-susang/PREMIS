@@ -117,7 +117,7 @@ class BuildingMonthKpiRepositoryTest {
         ));
         entityManager.clear();
 
-        var results = new NoiService(repository).getKpis(null, month, month);
+        var results = noiService.getKpis(null, month, month);
         assertThat(results).hasSize(2);
         assertThat(results).filteredOn(r -> r.buildingId().equals(1L)).singleElement().satisfies(r -> {
             assertThat(r.noi()).isEqualByComparingTo("900");

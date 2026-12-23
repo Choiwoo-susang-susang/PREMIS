@@ -3,6 +3,7 @@ package com.premis.domain.approval.repository;
 /*
  * 1221_백종민_결재함 목록 조건(상태·종류·수신자·상신자)과 최신순 정렬 확인
  * 1222_백종민_결재 이력 순서와 잠금 조회 확인 추가
+ * 1223_백종민_이미 대기 중인 결재가 있는지 확인하는 조회 테스트 추가
  */
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -130,5 +131,14 @@ class ApprovalRepositoryTest {
     void findByIdForUpdate_returnsApproval_whenExists() {
         assertThat(repository.findByIdForUpdate(pmContract.getId())).contains(pmContract);
         assertThat(repository.findByIdForUpdate(999_999L)).isEmpty();
+    }
+
+    // 대기 중인 결재만 결재 중으로 본다. 반려·승인된 결재는 다시 올리는 것을 막지 않는다
+    @Test
+    void existsPending_returnsTrue_whenOnlyPending() {
+        assertThat(repository.existsByContractIdAndStatus(10L, ApprovalStatus.PENDING)).isTrue();
+        assertThat(repository.existsByContractIdAndStatus(11L, ApprovalStatus.PENDING)).isFalse();
+        assertThat(repository.existsByMasterLeaseIdAndStatus(20L, ApprovalStatus.PENDING)).isTrue();
+        assertThat(repository.existsByReportIdAndStatus(30L, ApprovalStatus.PENDING)).isFalse();
     }
 }

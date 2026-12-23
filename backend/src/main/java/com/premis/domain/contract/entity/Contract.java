@@ -2,6 +2,7 @@ package com.premis.domain.contract.entity;
 
 /*
  * 1222_김주형_계약 엔티티 생성 (호실 승인 대기 확인용)
+ * 1223_백종민_결재 결과에 맞춰 계약의 승인 상태를 바꾸는 메서드 추가
  * 1223_김주형_계약 등록에 필요한 나머지 컬럼과 생성자 추가
  */
 
@@ -25,7 +26,7 @@ import java.math.BigDecimal;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "contract", schema = "app")
-public class Contract extends BaseEntity{
+public class Contract extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -51,7 +52,7 @@ public class Contract extends BaseEntity{
 
     @Column(name = "contract_file_path", length = 500)
     private String contractFilePath;
-    
+
     @Enumerated(EnumType.STRING)
     @Column(name = "renewal_status", nullable = false, length = 10)
     private ContractRenewalStatus renewalStatus;

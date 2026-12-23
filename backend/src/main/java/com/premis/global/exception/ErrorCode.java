@@ -4,7 +4,10 @@ package com.premis.global.exception;
  * 1217_김주형_공통·건물·호실 오류 코드 추가
  * 1222_김주형_호실 자동 생성 값 누락 오류 코드 추가
  * 1222_백종민_결재 오류 코드 추가
+ * 1222_백종민_결재 올릴 때 쓰는 오류 코드 10개 추가
  * 1222_김주형_임차인 오류 코드 추가
+ * 1223_백종민_결재 승인시 쓰이는 계약 오류코드 추가
+ * 1223_이관용_전표 오류 코드 추가
  */
 
 import org.springframework.http.HttpStatus;
@@ -24,6 +27,11 @@ public enum ErrorCode {
     DUPLICATE_UNIT_NO(HttpStatus.CONFLICT,  "같은 건물에 이미 있는 호실 번호입니다."),
     UNIT_HAS_CONTRACT(HttpStatus.CONFLICT,  "진행 중이거나 시작 전인 계약이 있어 사용을 중지할 수 없습니다."),
 
+    //청구 전표 오류 코드
+    INVALID_JOURNAL_AMOUNT(HttpStatus.BAD_REQUEST, "전표 금액은 0보다 커야 합니다."),
+    JOURNAL_NOT_BALANCED(HttpStatus.INTERNAL_SERVER_ERROR, "전표의 차변과 대변 합계가 맞지 않아 처리를 취소했습니다."),
+    ACCOUNT_CODE_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "전표에 쓸 계정과목이 등록되어 있지 않습니다."),
+
     // 임차인 오류 코드
     TENANT_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 임차인을 찾을 수 없습니다."),
     DUPLICATE_BIZ_NO(HttpStatus.CONFLICT, "이미 등록된 사업자번호입니다."),
@@ -33,7 +41,23 @@ public enum ErrorCode {
     APPROVAL_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 결재를 찾을 수 없습니다."),
     NOT_APPROVAL_ASSIGNEE(HttpStatus.FORBIDDEN, "결재 수신자만 처리할 수 있습니다."),
     APPROVAL_ALREADY_DECIDED(HttpStatus.CONFLICT, "이미 처리된 결재입니다."),
-    REPORT_DISMISS_NOT_ALLOWED(HttpStatus.CONFLICT, "월간 보고서 결재는 기각할 수 없습니다. 반려로 처리해 주세요.");
+    REPORT_DISMISS_NOT_ALLOWED(HttpStatus.CONFLICT, "월간 보고서 결재는 기각할 수 없습니다. 반려로 처리해 주세요."),
+
+    // 상신 오류 코드
+    INVALID_ASSIGNEE(HttpStatus.BAD_REQUEST, "수신자는 사용 중인 경영진만 지정할 수 있습니다."),
+    APPROVAL_IN_PROGRESS(HttpStatus.CONFLICT, "이미 결재 중입니다. 처리된 뒤 다시 상신해 주세요."),
+    CONTRACT_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 계약을 찾을 수 없습니다."),
+    CONTRACT_NOT_ACTIVE(HttpStatus.CONFLICT, "승인되어 진행 중인 계약만 상신할 수 있습니다."),
+    INVALID_CONTRACT_PERIOD(HttpStatus.BAD_REQUEST, "종료일은 시작일보다 뒤여야 합니다."),
+    INVALID_RENEWAL_START(HttpStatus.BAD_REQUEST, "갱신 시작일은 지금 계약 종료일의 다음 날이어야 합니다."),
+    INVALID_CHANGE_START(HttpStatus.BAD_REQUEST, "조건 변경은 계약 기간 안의 매월 1일부터 적용할 수 있습니다."),
+    CORRECTION_PERIOD_MISMATCH(HttpStatus.BAD_REQUEST, "정정은 시작일과 종료일이 기존 조건과 같아야 합니다."),
+    INVALID_RENT_FREE(HttpStatus.BAD_REQUEST, "렌트프리는 시작일과 종료일을 함께, 새 조건의 기간 안에서 입력해 주세요."),
+    INVALID_MGMT_ITEM(HttpStatus.BAD_REQUEST, "관리비 항목이 없는 항목이거나 두 번 들어 있습니다."),
+
+    // 계약 승인 반영 오류 코드
+    CONTRACT_PERIOD_OVERLAP(HttpStatus.CONFLICT, "같은 호실에 기간이 겹치는 계약이 있습니다."),
+    CONTRACT_TERM_CHANGED(HttpStatus.CONFLICT, "결재를 올린 뒤 기존 계약 조건이 바뀌어 승인할 수 없습니다. 반려한 뒤 다시 올려야 합니다.");
 
 
     private final HttpStatus status;
