@@ -2,6 +2,7 @@ package com.premis.domain.contract.service;
 
 /*
  * 1224_백종민_반려된 계약 결재를 고쳐 올리고 승인하면 계약이 바뀌는지 테스트 추가
+ * 1224_백종민_승인할 때 쓰는 가상계좌번호 서비스 연결 추가
  */
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,8 +52,8 @@ import tools.jackson.databind.ObjectMapper;
 @ImportAutoConfiguration({JacksonAutoConfiguration.class, ValidationAutoConfiguration.class})
 @Import({JpaAuditingConfig.class, AuditLogService.class, RequestBodyReader.class,
         ApprovalService.class, ApprovalSubmitService.class, ApprovalResubmitService.class,
-        ContractChangeService.class, ContractConditionService.class, ContractApprovalHandler.class,
-        ContractApprovalReader.class, ContractApprovalResubmitter.class})
+        ContractChangeService.class, ContractConditionService.class, VirtualAccountService.class,
+        ContractApprovalHandler.class, ContractApprovalReader.class, ContractApprovalResubmitter.class})
 class ContractResubmitTest {
 
     private static final Long CONTRACT = 10L;
