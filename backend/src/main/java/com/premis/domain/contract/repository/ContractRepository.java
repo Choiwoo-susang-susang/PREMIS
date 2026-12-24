@@ -4,6 +4,7 @@ package com.premis.domain.contract.repository;
  * 1222_김주형_승인 대기 계약이 있는 호실, 진행 중인 계약 조회 생성
  * 1222_김주형_임차인의 계약 목록 조회 추가
  * 1223_김주형_승인 대기 중인 신규 계약과의 기간 겹침 확인 추가
+ * 1224_백종민_가상계좌번호에 쓸 다음 일련번호 조회 추가
  */
 
 import com.premis.domain.approval.entity.ApprovalStatus;
@@ -68,4 +69,8 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
             """)
     boolean existsPendingOverlap(@Param("unitId") Long unitId,
                                  @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    // 부를때마다 1씩 커진다. 승인이 취소돼도 한번 나온 번호는 다시 나오지않는다.
+    @Query(value = "select nextval('app.virtual_account_seq')", nativeQuery = true)
+    long nextVirtualAccountSeq();
 }
