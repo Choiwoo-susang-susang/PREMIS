@@ -40,7 +40,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class AccountingService {
@@ -48,6 +49,8 @@ public class AccountingService {
     private static final Logger log = LoggerFactory.getLogger(AccountingService.class);
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    // 전표번호 모양. 괄호 안의 숫자가 전표 id다. 예: JE-202611-000082 → 82
+    private static final Pattern ENTRY_NO = Pattern.compile("(?i)JE-\\d{6}-(\\d{1,18})");
 
     private final AccountCodeRepository accountCodeRepository;
     private final JournalEntryRepository journalEntryRepository;
@@ -113,13 +116,24 @@ public class AccountingService {
     @Transactional(readOnly = true)
     public JournalEntryListResponse getJournalEntries(LocalDate from, LocalDate to, Long buildingId,
                                                       JournalEntryType entryType, JournalEntryStatus status,
+                                                      String accountCode, String entryNo,
                                                       int page, int size) {
         if (from.isAfter(to)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
+        Long entryId = null;
+        if (entryNo != null && !entryNo.isBlank()) {
+            Matcher matcher = ENTRY_NO.matcher(entryNo.trim());
+            if (!matcher.matches()) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+            entryId = Long.valueOf(matcher.group(1));
+        }
+
         Page<JournalEntry> found = journalEntryRepository.search(
-                from, to, buildingId, entryType, status, PageRequest.of(page, size));
+                from, to, buildingId, entryType, status, accountCode, entryId,
+                PageRequest.of(page, size));
 
         List<Long> entryIds = new ArrayList<>();
         for (JournalEntry entry : found.getContent()) {
@@ -131,7 +145,7 @@ public class AccountingService {
         if (totalStatus == null) {
             totalStatus = JournalEntryStatus.POSTED;
         }
-        JournalTotal total = journalEntryRepository.sum(from, to, buildingId, entryType, totalStatus);
+        JournalTotal total = journalEntryRepository.sum(from, to, buildingId, entryType, totalStatus, accountCode, entryId);
 
         return new JournalEntryListResponse(
                 toResponses(entries),

@@ -97,7 +97,15 @@ public class AccountingServiceTest {
         entityManager.flush();
         entityManager.clear();
         return accountingService.getJournalEntries(LocalDate.of(2026, 1, 1), LocalDate.of(2099, 12, 31),
-                null, null, status, 0, size);
+                null, null, status,null,null, 0, size);
+    }
+
+    // 모든 전표 중 고른 계정이나 전표번호에 맞는 것만 찾는다
+    private JournalEntryListResponse findEntries(String accountCode, String entryNo) {
+        entityManager.flush();
+        entityManager.clear();
+        return accountingService.getJournalEntries(LocalDate.of(2026, 1, 1), LocalDate.of(2099, 12, 31),
+                null, null, null, accountCode, entryNo, 0, 20);
     }
 
 
@@ -266,10 +274,53 @@ public class AccountingServiceTest {
         LocalDate to = LocalDate.of(2026, 11, 1);
 
         // when & then
-        assertThatThrownBy(() -> accountingService.getJournalEntries(from, to, null, null, null, 0, 20))
+        assertThatThrownBy(() -> accountingService.getJournalEntries(from, to, null, null, null, null,null,0, 20))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage(ErrorCode.INVALID_INPUT.getMessage());
     }
+
+    @Test
+    @DisplayName("계정을 고르면 그 계정이 있는 전표의 전체 금액을 더한다")
+    void searchesByAccount() {
+        // given
+        Long chargeId = accountingService.postCharge(charge("4615000", "3710000", "501000", "404000"));
+        accountingService.postReceipt(8L, 1L, LocalDate.of(2026, 11, 13), new BigDecimal("4749200"));
+
+        // when
+        JournalEntryListResponse result = findEntries("402", null);
+
+        // then
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.content().getFirst().id()).isEqualTo(chargeId);
+        assertThat(result.totalDebit()).isEqualByComparingTo("4615000");
+        assertThat(result.totalCredit()).isEqualByComparingTo("4615000");
+    }
+
+    @Test
+    @DisplayName("전표번호로 찾으면 그 전표만 나온다")
+    void searchesByEntryNo() {
+        // given
+        accountingService.postCharge(charge("4615000", "3710000", "501000", "404000"));
+        Long receiptId = accountingService.postReceipt(
+                8L, 1L, LocalDate.of(2026, 11, 13), new BigDecimal("4749200"));
+
+        // when
+        JournalEntryListResponse result = findEntries(null, "je-202611-%06d".formatted(receiptId));
+
+        // then
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.content().getFirst().id()).isEqualTo(receiptId);
+        assertThat(result.totalDebit()).isEqualByComparingTo("4749200");
+    }
+
+    @Test
+    @DisplayName("전표번호 모양이 아니면 조회하지 않는다")
+    void rejectsInvalidEntryNo() {
+        assertThatThrownBy(() -> findEntries(null, "82번"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(ErrorCode.INVALID_INPUT.getMessage());
+    }
+
 
 
 

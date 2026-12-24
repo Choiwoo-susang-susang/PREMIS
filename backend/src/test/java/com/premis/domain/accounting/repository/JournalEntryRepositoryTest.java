@@ -68,16 +68,16 @@ public class JournalEntryRepositoryTest {
 
     // 기간은 항상 11월로 두고 나머지 조건만 바꿔 가며 찾는다
     private Page<JournalEntry> search(Long buildingId, JournalEntryType entryType,
-                                      JournalEntryStatus status, int page, int size) {
+                                      JournalEntryStatus status,String accountCode, Long entryId, int page, int size) {
         return journalEntryRepository.search(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30),
-                buildingId, entryType, status, PageRequest.of(page, size));
+                buildingId, entryType, status,accountCode,entryId, PageRequest.of(page, size));
     }
 
     @Test
     @DisplayName("기간 안의 전표를 최근 날짜부터 찾는다")
     void searchesByPeriod() {
         // when
-        Page<JournalEntry> result = search(null, null, null, 0, 20);
+        Page<JournalEntry> result = search(null, null, null,null, null, 0, 20);
 
         // then
         assertThat(result.getContent()).containsExactly(receipt, expense, charge);
@@ -86,17 +86,17 @@ public class JournalEntryRepositoryTest {
     @Test
     @DisplayName("건물·종류·상태를 고르면 그 전표만 찾는다")
     void searchesByCondition() {
-        assertThat(search(1L, null, null, 0, 20).getContent()).containsExactly(receipt, charge);
-        assertThat(search(null, JournalEntryType.EXPENSE, null, 0, 20).getContent()).containsExactly(expense);
-        assertThat(search(1L, JournalEntryType.CHARGE, null, 0, 20).getContent()).containsExactly(charge);
-        assertThat(search(null, null, JournalEntryStatus.CANCELLED, 0, 20).getContent()).isEmpty();
+        assertThat(search(1L, null, null, null, null,0, 20).getContent()).containsExactly(receipt, charge);
+        assertThat(search(null, JournalEntryType.EXPENSE, null, null, null,0, 20).getContent()).containsExactly(expense);
+        assertThat(search(1L, JournalEntryType.CHARGE, null, null, null,0,20).getContent()).containsExactly(charge);
+        assertThat(search(null, null, JournalEntryStatus.CANCELLED, null, null,0, 20).getContent()).isEmpty();
     }
 
     @Test
     @DisplayName("한 페이지에 2개씩 보면 두 번째 페이지에 나머지 1개가 나온다")
     void searchesByPage() {
         // when
-        Page<JournalEntry> result = search(null, null, null, 1, 2);
+        Page<JournalEntry> result = search(null, null, null,null, null, 1, 2);
 
         // then
         assertThat(result.getContent()).containsExactly(charge);
@@ -138,7 +138,7 @@ public class JournalEntryRepositoryTest {
     // 11월 전표 중 고른 건물과 상태만 더한다
     private JournalTotal sum(Long buildingId, JournalEntryStatus status) {
         return journalEntryRepository.sum(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30),
-                buildingId, null, status);
+                buildingId, null, status,null, null);
     }
 
     @Test

@@ -26,6 +26,10 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
                 and (:buildingId is null or e.buildingId = :buildingId)
                 and (:entryType is null or e.entryType = :entryType)
                 and (:status is null or e.status = :status)
+                and (:accountCode is null or exists (
+                                        select 1 from JournalLine s
+                                        where s.entry = e and s.account.code = :accountCode))
+                                and (:entryId is null or e.id = :entryId)
             """;
 
     @Query("select e from JournalEntry e "
@@ -36,6 +40,8 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
                               @Param("buildingId") Long buildingId,
                               @Param("entryType") JournalEntryType entryType,
                               @Param("status") JournalEntryStatus status,
+                              @Param("accountCode") String accountCode,
+                              @Param("entryId") Long entryId,
                               Pageable pageable);
 
     @Query("""
@@ -54,6 +60,10 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
                      @Param("to") LocalDate to,
                      @Param("buildingId") Long buildingId,
                      @Param("entryType") JournalEntryType entryType,
-                     @Param("status") JournalEntryStatus status);
+                     @Param("status") JournalEntryStatus status,
+                     @Param("accountCode") String accountCode,
+                     @Param("entryId") Long entryId);
+
+
 
 }

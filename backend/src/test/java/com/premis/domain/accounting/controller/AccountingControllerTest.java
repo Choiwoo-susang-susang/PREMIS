@@ -51,7 +51,7 @@ public class AccountingControllerTest {
     void returnsJournalEntries() throws Exception {
         // given
         when(accountingService.getJournalEntries(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30),
-                1L, JournalEntryType.RECEIPT, null, 0, 20))
+                1L, JournalEntryType.RECEIPT, null, "103", null, 0, 20))
                 .thenReturn(new JournalEntryListResponse(List.of(), 0, 20, 10, 1,
                         new BigDecimal("53867300"), new BigDecimal("53867300")));
 
@@ -60,7 +60,9 @@ public class AccountingControllerTest {
                         .param("from", "2026-11-01")
                         .param("to", "2026-11-30")
                         .param("buildingId", "1")
-                        .param("entryType", "RECEIPT"))
+                        .param("entryType", "RECEIPT")
+                        .param("entryType", "RECEIPT")
+                        .param("accountCode", "103"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(10))
                 .andExpect(jsonPath("$.data.totalDebit").value(53867300));

@@ -32,9 +32,11 @@ public class AccountingController {
             @RequestParam(required = false) Long buildingId,
             @RequestParam(required = false) JournalEntryType entryType,
             @RequestParam(required = false) JournalEntryStatus status,
+            @RequestParam(required = false) String accountCode,
+            @RequestParam(required = false) String entryNo,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
     ){
-        return ApiResponse.ok(accountingService.getJournalEntries(from, to, buildingId, entryType, status, page, size));
+        return ApiResponse.ok(accountingService.getJournalEntries(from, to, buildingId, entryType, status, accountCode,entryNo,page, size));
     }
 }
