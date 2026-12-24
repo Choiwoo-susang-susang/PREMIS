@@ -1,14 +1,17 @@
 package com.premis.domain.masterlease.service;
 
 /*
- * 1224_김주형_마스터리스 등록이 저장되는 값과 막는 조건 테스트 생성
+ * 1224_김주형_마스터리스 등록이 저장되는 값과 막는 조건, 목록·상세 조회 테스트 생성
  */
 
 import com.premis.domain.approval.entity.Approval;
+import com.premis.domain.approval.entity.ApprovalAction;
 import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.approval.service.ApprovalSubmitService;
 import com.premis.domain.masterlease.dto.MasterLeaseCreateRequest;
 import com.premis.domain.masterlease.dto.MasterLeaseCreateResponse;
+import com.premis.domain.masterlease.dto.MasterLeaseDetailResponse;
+import com.premis.domain.masterlease.dto.MasterLeaseResponse;
 import com.premis.domain.masterlease.entity.MasterLease;
 import com.premis.domain.masterlease.repository.MasterLeaseRepository;
 import com.premis.domain.user.entity.UserAccount;
@@ -30,6 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -129,6 +133,41 @@ class MasterLeaseServiceTest {
         jdbc.update("update app.building set is_active = false");
 
         assertError(request(START, END, 100), ErrorCode.BUILDING_INACTIVE);
+    }
+
+    @Test
+    @DisplayName("목록은 최신 순이고 승인 상태로 거를 수 있으며, 지금 유효한지 함께 돌려준다")
+    void returnsList() {
+        MasterLeaseCreateResponse base = create(request(START, END, 100));
+        changeStatus(base, ApprovalStatus.APPROVED);
+        MasterLeaseCreateResponse change = create(request(CHANGE_START, END, 200));
+
+        assertThat(masterLeaseService.getMasterLeases(1L, null)).extracting(MasterLeaseResponse::masterLeaseId)
+                .containsExactly(change.masterLeaseId(), base.masterLeaseId());
+        List<MasterLeaseResponse> approved = masterLeaseService.getMasterLeases(1L, ApprovalStatus.APPROVED);
+        assertThat(approved).hasSize(1);
+        assertThat(approved.getFirst().isEffective()).isTrue();
+        assertThat(approved.getFirst().hasContractFile()).isFalse();
+    }
+
+    @Test
+    @DisplayName("상세에는 소유주, 수신자, 반려 사유, 결재 이력이 나온다")
+    void returnsDetail() {
+        MasterLeaseCreateResponse created = create(request(START, END, 100));
+        findApproval(created).reject(executiveId, "금액 확인");
+        reload();
+
+        MasterLeaseDetailResponse detail = masterLeaseService.getMasterLease(created.masterLeaseId());
+
+        assertThat(detail.ownerName()).isEqualTo("임대인");
+        assertThat(detail.approval().approvalId()).isEqualTo(created.approvalId());
+        assertThat(detail.approval().assigneeName()).isEqualTo("executive");
+        assertThat(detail.approval().reason()).isEqualTo("금액 확인");
+        assertThat(detail.approval().events()).hasSize(1);
+        assertThat(detail.approval().events().getFirst().action()).isEqualTo(ApprovalAction.SUBMIT);
+        assertThatThrownBy(() -> masterLeaseService.getMasterLease(99L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.MASTER_LEASE_NOT_FOUND));
     }
 
     private Long saveUser(String sub, String role) {

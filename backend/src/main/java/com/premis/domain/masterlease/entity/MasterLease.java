@@ -87,4 +87,9 @@ public class MasterLease extends BaseEntity {
         this.createdBy = createdBy;
         this.approvalStatus = ApprovalStatus.PENDING;
     }
+
+    // 승인됐고, 그 날짜가 계약 기간 안에 있는지
+    public boolean isEffectiveOn(LocalDate date) {
+        return approvalStatus == ApprovalStatus.APPROVED && !date.isBefore(startDate) && !date.isAfter(endDate);
+    }
 }

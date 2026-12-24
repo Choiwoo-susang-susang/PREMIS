@@ -4,6 +4,7 @@ package com.premis.domain.masterlease.controller;
  * 1224_김주형_마스터리스 API 응답, 입력 검사, 권한 테스트 생성
  */
 
+import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.masterlease.dto.MasterLeaseCreateResponse;
 import com.premis.domain.masterlease.service.MasterLeaseService;
 import com.premis.global.config.CorsConfig;
@@ -25,9 +26,11 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -85,6 +88,18 @@ class MasterLeaseControllerTest {
                     .andExpect(status().isForbidden());
         }
         verifyNoInteractions(masterLeaseService);
+    }
+
+    @Test
+    @DisplayName("목록은 승인 상태 조건을 넘겨 조회하고, 상세는 회계도 볼 수 있다")
+    void allowsReading() throws Exception {
+        mockMvc.perform(get("/api/buildings/1/master-leases").param("approvalStatus", "APPROVED")
+                        .with(role("EXECUTIVE")))
+                .andExpect(status().isOk());
+        verify(masterLeaseService).getMasterLeases(1L, ApprovalStatus.APPROVED);
+        mockMvc.perform(get("/api/master-leases/10").with(role("ACCOUNTANT")))
+                .andExpect(status().isOk());
+        verify(masterLeaseService).getMasterLease(10L);
     }
 
     private RequestPostProcessor role(String role) {
