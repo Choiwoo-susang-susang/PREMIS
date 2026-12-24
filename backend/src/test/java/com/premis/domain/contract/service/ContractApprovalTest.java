@@ -2,6 +2,7 @@ package com.premis.domain.contract.service;
 
 /*
  * 1223_백종민_계약 결재를 처리하면 계약 조건과 결재 화면 정보가 맞게 바뀌는지 테스트 추가
+ * 1224_백종민_신규 승인을 막던 테스트를 빼고 신규 승인 테스트 파일 따로 추가
  */
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,7 +50,7 @@ import com.premis.global.exception.ErrorCode;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
 @ImportAutoConfiguration(JacksonAutoConfiguration.class)
 @Import({JpaAuditingConfig.class, AuditLogService.class, ContractConditionService.class,
-        ContractApprovalHandler.class, ContractApprovalReader.class})
+        VirtualAccountService.class, ContractApprovalHandler.class, ContractApprovalReader.class})
 class ContractApprovalTest {
 
     private static final Long CONTRACT = 10L;
@@ -163,14 +164,6 @@ class ContractApprovalTest {
         jdbc.update("update app.contract_term set end_date = ?", END.minusDays(1));
 
         assertError(approval, ErrorCode.CONTRACT_TERM_CHANGED);
-    }
-
-    // 신규 승인은 가상계좌번호 배정과 함께 만들 때까지 막아 둔다
-    @Test
-    void onApproved_throws_whenNew() {
-        Approval approval = submit(ContractChangeType.NEW, NEXT_START, NEXT_END, 1_200_000);
-
-        assertThatThrownBy(() -> approve(approval)).isInstanceOf(IllegalStateException.class);
     }
 
     // 신규를 반려·기각하면 계약도 반려·기각이 된다
