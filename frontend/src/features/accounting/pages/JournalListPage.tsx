@@ -9,6 +9,7 @@ import { accountOptions } from '../../../constants/accounts'
 import { formatDate, formatWon } from '../../../utils/format'
 import { getBuildingOptions, getJournalEntries } from '../api'
 import type { BuildingOption } from '../api'
+import JournalDetail from '../components/JournalDetail'
 import JournalTable from '../components/JournalTable'
 
 
@@ -41,6 +42,8 @@ export default function JournalListPage() {
 
  const [buildings, setBuildings] = useState<BuildingOption[]>([])
  const [entryNoInput, setEntryNoInput] = useState('')
+ const [selectedId, setSelectedId] = useState<number | null>(null)
+
 
 
   // 화면이 처음 열릴 때 건물 목록을 한 번 받아 온다
@@ -79,10 +82,12 @@ export default function JournalListPage() {
     }
   }, [filter])
 
-  // 조건을 바꾸면 첫 페이지부터 다시 본다
+  // 조건을 바꾸면 첫 페이지부터 다시 보고, 열어 둔 상세는 닫는다
   function changeFilter(change: Partial<JournalFilter>) {
     setFilter({ ...filter, page: 0, ...change })
+    setSelectedId(null)
   }
+
 
 
   // [검색]을 누르면 적어 둔 전표번호로 찾는다
@@ -184,7 +189,12 @@ export default function JournalListPage() {
             {list.totalElements}건 · 차변 합계 {formatWon(list.totalDebit)} · 대변 합계 {formatWon(list.totalCredit)} (취소 전표 제외)
           </p>
 
-          <JournalTable entries={list.content} />
+          <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
+            <JournalTable entries={list.content} onSelect={setSelectedId} />
+            {selectedId !== null && (
+              <JournalDetail entryId={selectedId} onClose={() => setSelectedId(null)} />
+            )}
+          </div>
 
           <div>
             <button
