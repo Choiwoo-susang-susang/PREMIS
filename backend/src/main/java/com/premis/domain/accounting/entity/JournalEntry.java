@@ -14,6 +14,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.math.BigDecimal;
@@ -26,6 +27,8 @@ import java.util.function.Function;
 @EntityListeners(AuditingEntityListener.class)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class JournalEntry{
+
+    private static final DateTimeFormatter MONTH_FORMAT = DateTimeFormatter.ofPattern("yyyyMM");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -137,6 +140,24 @@ public class JournalEntry{
         BigDecimal creditTotal = sum(JournalLine::getCredit);
 
         return debitTotal.compareTo(creditTotal) == 0;
+    }
+
+    // 전표 금액. 차변과 대변의 합계가 같으므로 차변만 더한다
+    public BigDecimal getAmount() {
+        return sum(JournalLine::getDebit);
+    }
+
+    public Long getSourceId() {
+        return switch (entryType) {
+            case CHARGE -> invoiceId;
+            case RECEIPT -> allocationId;
+            case EXPENSE -> expenseEntryId;
+        };
+    }
+
+    //전표 번호는 db에 저장은 하지 않고 회계월과 id 로 만듬 ex) JE-202612-000123
+    public String getEntryNo() {
+        return "JE-%s-%06d".formatted(accountingMonth.format(MONTH_FORMAT), id);
     }
 
 

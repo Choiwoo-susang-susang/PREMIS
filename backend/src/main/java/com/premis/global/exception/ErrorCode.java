@@ -33,6 +33,7 @@ public enum ErrorCode {
     INVALID_JOURNAL_AMOUNT(HttpStatus.BAD_REQUEST, "전표 금액은 0보다 커야 합니다."),
     JOURNAL_NOT_BALANCED(HttpStatus.INTERNAL_SERVER_ERROR, "전표의 차변과 대변 합계가 맞지 않아 처리를 취소했습니다."),
     ACCOUNT_CODE_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "전표에 쓸 계정과목이 등록되어 있지 않습니다."),
+    JOURNAL_ENTRY_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 전표를 찾을 수 없습니다."),
 
     // 임차인 오류 코드
     TENANT_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 임차인을 찾을 수 없습니다."),
