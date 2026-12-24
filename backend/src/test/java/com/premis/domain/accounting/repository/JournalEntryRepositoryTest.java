@@ -22,6 +22,15 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.premis.domain.accounting.entity.AccountCode;
+import com.premis.domain.accounting.entity.AccountType;
+import jakarta.persistence.EntityManager;
+import org.hibernate.Hibernate;
+import java.math.BigDecimal;
+import java.util.List;
+
+
+
 
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.hbm2ddl.create_namespaces=true")
 @ActiveProfiles("test")
@@ -32,6 +41,12 @@ public class JournalEntryRepositoryTest {
 
     @Autowired
     private JournalEntryRepository journalEntryRepository;
+
+    @Autowired
+    private AccountCodeRepository accountCodeRepository;
+    @Autowired
+    private EntityManager entityManager;
+
 
     private JournalEntry charge;
     private JournalEntry receipt;
@@ -87,4 +102,30 @@ public class JournalEntryRepositoryTest {
         assertThat(result.getTotalElements()).isEqualTo(3);
         assertThat(result.getTotalPages()).isEqualTo(2);
     }
+
+    @Test
+    @DisplayName("전표를 분개줄과 계정까지 한 번에 가져온다")
+    void findsWithLines() {
+        // given
+        AccountCode bankDeposit = accountCodeRepository.save(
+                new AccountCode("103", "보통예금", AccountType.ASSET));
+        AccountCode receivable = accountCodeRepository.save(
+                new AccountCode("120", "미수금", AccountType.ASSET));
+        receipt.debit(bankDeposit, new BigDecimal("4749200"));
+        receipt.credit(receivable, new BigDecimal("4749200"));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        List<JournalEntry> result = journalEntryRepository.findWithLines(List.of(receipt.getId()));
+
+        // then
+        assertThat(result).hasSize(1);
+        JournalEntry entry = result.getFirst();
+        assertThat(Hibernate.isInitialized(entry.getLines())).as("분개줄을 함께 가져왔는지").isTrue();
+        assertThat(entry.getLines()).hasSize(2);
+        assertThat(Hibernate.isInitialized(entry.getLines().getFirst().getAccount()))
+                .as("계정을 함께 가져왔는지").isTrue();
+    }
+
 }
