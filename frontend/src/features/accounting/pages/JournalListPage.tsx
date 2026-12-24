@@ -4,9 +4,13 @@
 
 import { useEffect, useState } from 'react'
 import type { JournalEntryList, JournalFilter } from '../../../types/journal'
+import { accountOptions } from '../../../constants/accounts'
 import { formatDate } from '../../../utils/format'
-import { getJournalEntries } from '../api'
+import { getBuildingOptions, getJournalEntries } from '../api'
+import type { BuildingOption } from '../api'
 import JournalTable from '../components/JournalTable'
+
+
 
 const today = new Date()
 
@@ -33,6 +37,16 @@ export default function JournalListPage() {
   const [filter, setFilter] = useState(initialFilter) 
   const [list, setList] = useState<JournalEntryList | null>(null)
   const [message, setMessage] = useState('')
+
+ const [buildings, setBuildings] = useState<BuildingOption[]>([])
+
+  // 화면이 처음 열릴 때 건물 목록을 한 번 받아 온다
+  useEffect(() => {
+    getBuildingOptions()
+      .then((result) => setBuildings(result))
+      .catch((error: Error) => setMessage(error.message))
+  }, [])
+
 
   // 검색 조건이 바뀔 때마다 전표를 다시 조회한다
   useEffect(() => {
@@ -102,6 +116,37 @@ export default function JournalListPage() {
           onChange={(event) => changeFilter({ to: event.target.value })}
         />
       </div>
+
+
+      {/* 건물과 계정 */}
+      <div>
+        <label>
+          건물{' '}
+          <select
+            value={filter.buildingId}
+            onChange={(event) => changeFilter({ buildingId: event.target.value })}
+          >
+            <option value="">전체 건물</option>
+            {buildings.map((building) => (
+              <option key={building.id} value={building.id}>{building.name}</option>
+            ))}
+          </select>
+        </label>
+        {' '}
+        <label>
+          계정{' '}
+          <select
+            value={filter.accountCode}
+            onChange={(event) => changeFilter({ accountCode: event.target.value })}
+          >
+            <option value="">전체 계정</option>
+            {accountOptions.map((account) => (
+              <option key={account.code} value={account.code}>{account.name}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+
 
       {message && <p role="status">{message}</p>}
       {list && <p>{list.totalElements}건</p>}

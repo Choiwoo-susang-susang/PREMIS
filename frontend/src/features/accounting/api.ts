@@ -42,3 +42,15 @@ export function getJournalEntries(filter: JournalFilter): Promise<JournalEntryLi
 export function getJournalEntry(entryId: number): Promise<JournalEntryDetail> {
   return getData(`/api/journal-entries/${entryId}`)
 }
+
+// 건물 선택칸에 쓸 값
+export interface BuildingOption {
+  id: number
+  name: string
+}
+
+// 건물 선택칸에 쓸 목록
+export async function getBuildingOptions(): Promise<BuildingOption[]> {
+  const list = await getData<{ content: BuildingOption[] }>('/api/buildings?size=100')
+  return list.content
+}
