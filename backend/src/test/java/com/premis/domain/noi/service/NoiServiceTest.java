@@ -13,7 +13,6 @@ import com.premis.domain.noi.entity.MonthCloseStatus;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
 import com.premis.domain.noi.repository.MonthCloseRepository;
 import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository;
-import org.assertj.core.api.ObjectAssert;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -1508,6 +1507,80 @@ public class NoiServiceTest {
         when(monthCloseRepository.findById(targetMonth.atDay(1))).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> noiService.confirmMonthClose(targetMonth, 10L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("마감 정보가 없는 월입니다.");
+
+        verifyNoInteractions(buildingRepository, buildingMonthKpiRepository);
+    }
+
+    // 마감이 확정된 월의 마감을 취소한다.
+    @Test
+    void cancelsMonthCloseSuccessfully() {
+        var targetMonth = YearMonth.of(2026, 1);
+        var month = targetMonth.atDay(1);
+        when(monthCloseRepository.findById(month)).thenReturn(Optional.of(monthClose));
+        // when
+        var result = noiService.cancelMonthClose(targetMonth);
+
+        // then
+        assertThat(result).isSameAs(monthClose);
+        verify(monthClose).cancel();
+        verify(monthCloseRepository).findById(month);
+        verify(monthCloseRepository,never()).save(any());
+    }
+
+    // 마감 정보가 없는 월은 마감 취소를 할 수 없다.
+    @Test
+    void rejectsCancelWhenMonthCloseIsMissing() {
+        // given
+        when(monthCloseRepository.findById(monthStart)).thenReturn(Optional.empty());
+
+        // When & Then
+        assertThatThrownBy(()->noiService.cancelMonthClose(targetMonth))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("마감 정보가 없는 월입니다.");
+        verify(monthCloseRepository).findById(monthStart);
+        verify(monthClose, never()).cancel();
+        verify(monthCloseRepository, never()).save(any());
+    }
+
+    // 마감이 확정되지 않은 월을 취소하면 예외를 전달한다.
+    @Test
+    void rejectsCancelWhenMonthIsNotLocked() {
+        // Given
+        when(monthCloseRepository.findById(monthStart))
+                .thenReturn(Optional.of(monthClose));
+        doThrow(new IllegalStateException("마감이 확정되지 않은 월은 취소할 수 없습니다."))
+                .when(monthClose).cancel();
+
+        // When & Then
+        assertThatThrownBy(()->noiService.cancelMonthClose(targetMonth))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("마감이 확정되지 않은 월은 취소할 수 없습니다.");
+        verify(monthCloseRepository).findById(monthStart);
+        verify(monthClose).cancel();
+        verify(monthCloseRepository, never()).save(any());
+    }
+    // 월마감 조회
+    @Test
+    void returnsMonthCloseWhenMonthCloseExists() {
+        // Given
+        when(monthCloseRepository.findById(monthStart))
+                .thenReturn(Optional.of(monthClose));
+        //when
+        var result = noiService.getMonthClose(targetMonth);
+
+        //then
+        assertThat(result).isSameAs(monthClose);
+        verify(monthCloseRepository).findById(monthStart);
+    }
+    // 월마감 정보가 없는 경우 예외 발생
+    @Test
+    void rejectMonthCloseWhenMonthCloseMissing() {
+        // given
+        when(monthCloseRepository.findById(targetMonth.atDay(1))).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> noiService.getMonthClose(targetMonth))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("마감 정보가 없는 월입니다.");
 

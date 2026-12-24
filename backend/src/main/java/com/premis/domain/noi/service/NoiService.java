@@ -313,4 +313,24 @@ public class NoiService {
         return monthClose;
 
     }
+
+    // 해당 월의 마감 확정을 취소한다.
+    @Transactional
+    public MonthClose cancelMonthClose(YearMonth targetMonth) {
+        var month = targetMonth.atDay(1);
+        var monthClose = monthCloseRepository.findById(month)
+                .orElseThrow(() -> new IllegalStateException("마감 정보가 없는 월입니다."));
+
+        // TODO: 월간 보고서(F-38) 구현 후 승인 대기 또는 확정 상태인 경우 마감 취소 차단
+
+        monthClose.cancel();
+        return monthClose;
+    }
+
+    @Transactional(readOnly = true)
+    public MonthClose getMonthClose(YearMonth targetMonth) {
+        var month = targetMonth.atDay(1);
+        return monthCloseRepository.findById(month)
+                .orElseThrow(() -> new IllegalStateException("마감 정보가 없는 월입니다."));
+    }
 }
