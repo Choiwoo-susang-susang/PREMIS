@@ -1,5 +1,5 @@
 /*
- * 1224_이관용_전표 조회 화면 생성 (조회만 한다)
+ * 1224_이관용_전표 조회 화면 생성 (조회만)
  */
 
 import { useEffect, useState } from 'react'
