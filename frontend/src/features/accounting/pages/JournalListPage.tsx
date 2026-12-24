@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import type { JournalEntryList, JournalFilter } from '../../../types/journal'
 import { accountOptions } from '../../../constants/accounts'
-import { formatDate } from '../../../utils/format'
+import { formatDate, formatWon } from '../../../utils/format'
 import { getBuildingOptions, getJournalEntries } from '../api'
 import type { BuildingOption } from '../api'
 import JournalTable from '../components/JournalTable'
@@ -175,10 +175,37 @@ export default function JournalListPage() {
 
 
 
-      {message && <p role="status">{message}</p>}
-      {list && <p>{list.totalElements}건</p>}
+     
+           {message && <p role="status">{message}</p>}
       {list && list.content.length === 0 && <p>조회 결과 없음</p>}
-      {list && list.content.length > 0 && <JournalTable entries={list.content} />}
+      {list && list.content.length > 0 && (
+        <>
+          <p>
+            {list.totalElements}건 · 차변 합계 {formatWon(list.totalDebit)} · 대변 합계 {formatWon(list.totalCredit)} (취소 전표 제외)
+          </p>
+
+          <JournalTable entries={list.content} />
+
+          <div>
+            <button
+              type="button"
+              disabled={filter.page === 0}
+              onClick={() => changeFilter({ page: filter.page - 1 })}
+            >
+              이전
+            </button>
+            {' '}{filter.page + 1} / {list.totalPages}{' '}
+            <button
+              type="button"
+              disabled={filter.page + 1 >= list.totalPages}
+              onClick={() => changeFilter({ page: filter.page + 1 })}
+            >
+              다음
+            </button>
+          </div>
+        </>
+      )}
+
     </>
   )
 }
