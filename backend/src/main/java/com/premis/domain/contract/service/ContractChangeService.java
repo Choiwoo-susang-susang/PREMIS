@@ -2,6 +2,7 @@ package com.premis.domain.contract.service;
 
 /*
  * 1222_백종민_계약 갱신·변경·정정 내용을 검사하고 결재를 올리는 서비스 추가
+ * 1224_백종민_반려된 계약 결재를 고쳐서 다시 올리는 기능 추가
  */
 
 import java.time.LocalDate;
@@ -64,22 +65,40 @@ public class ContractChangeService {
     // 결재, 상신, 이력, 상신 내용, 관리비를 한 묶음으로 저장한다. 계약은 아직 안바꿈 ㅇㅇ
     @Transactional
     public ContractChangeSubmitResponse submit(Jwt jwt, Long contractId, ContractChangeSubmitRequest request){
+        checkRequest(contractId, request);
+        Approval approval = approvalSubmitService.submit(
+                jwt, ApprovalType.CONTRACT_CHANGE, contractId, request.assigneeId());
+        saveChange(approval, request);
+        return new ContractChangeSubmitResponse(approval.getId());
+    }
+
+
+    // 어느 계약인지는 반려된 결재를 따르고, 내용은 처음 올릴 때와 똑같이 검사한다
+    @Transactional
+    public Approval resubmit(Approval rejected, ContractChangeSubmitRequest request) {
+        checkRequest(rejected.getContractId(), request);
+        Approval approval = approvalSubmitService.resubmit(rejected, request.assigneeId());
+        saveChange(approval, request);
+        return approval;
+    }
+
+    private void checkRequest(Long contractId, ContractChangeSubmitRequest request) {
         LocalDate today = LocalDate.now(SEOUL);
         List<ContractTerm> terms = findOpenTerms(contractId, today);
         checkPeriod(request, terms, today);
         checkRentFree(request);
         checkMgmtItems(request.mgmtItems());
+    }
 
-        Approval approval = approvalSubmitService.submit(
-                jwt, ApprovalType.CONTRACT_CHANGE, contractId, request.assigneeId());
+    // 결재 1건에 올린 내용 1건과 관리비를 붙인다
+    private void saveChange(Approval approval, ContractChangeSubmitRequest request) {
         ContractChangeRequest saved = changeRequestRepository.save(new ContractChangeRequest(
-                approval.getId(), contractId, request.changeType(),
+                approval.getId(), approval.getContractId(), request.changeType(),
                 request.newStart(), request.newEnd(), request.newRent(),
                 request.newRentFreeStart(), request.newRentFreeEnd(), approval.getRequesterId()));
         changeMgmtItemRepository.saveAll(request.mgmtItems().stream()
                 .map(item -> new ContractChangeMgmtItem(saved.getId(), item.itemId(), item.amount()))
                 .toList());
-        return new ContractChangeSubmitResponse(approval.getId());
     }
 
     // 승인됐고 아직  끝나지 않은 계약의 조건 목록. 시작일순으로
