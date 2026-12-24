@@ -65,6 +65,11 @@ public enum ErrorCode {
     FILE_TOO_LARGE(HttpStatus.BAD_REQUEST, "파일은 20MB까지 첨부할 수 있습니다."),
     CONTRACT_FILE_NOT_FOUND(HttpStatus.NOT_FOUND, "첨부된 계약서가 없습니다."),
 
+    // 마스터리스 오류 코드
+    BUILDING_INACTIVE(HttpStatus.CONFLICT, "사용 중지된 건물에는 마스터리스를 등록할 수 없습니다."),
+    MASTER_LEASE_PENDING(HttpStatus.CONFLICT, "이 건물에 승인 대기 중인 마스터리스가 있습니다."),
+    MASTER_LEASE_OVERLAP(HttpStatus.CONFLICT, "이 건물에 기간이 겹치는 마스터리스가 있습니다."),
+
     // 계약 승인 반영 오류 코드
     CONTRACT_PERIOD_OVERLAP(HttpStatus.CONFLICT, "같은 호실에 기간이 겹치는 계약이 있습니다."),
     CONTRACT_TERM_CHANGED(HttpStatus.CONFLICT, "결재를 올린 뒤 기존 계약 조건이 바뀌어 승인할 수 없습니다. 반려한 뒤 다시 올려야 합니다."),
