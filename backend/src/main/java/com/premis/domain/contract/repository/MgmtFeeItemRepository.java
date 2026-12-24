@@ -18,4 +18,7 @@ public interface MgmtFeeItemRepository extends JpaRepository<MgmtFeeItem, Long> 
     List<MgmtFeeItem> findByActiveOrderByIdAsc(boolean active);
 
     long countByIdIn(Collection<Long> ids);
+
+    // 새 계약에는 사용 중인 항목만 넣을 수 있다
+    long countByIdInAndActiveTrue(Collection<Long> ids);
 }

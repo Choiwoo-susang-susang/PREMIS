@@ -2,6 +2,7 @@ package com.premis.global.exception;
 
 /*
  * 1217_김주형_예외를 공통 응답으로 바꾸는 처리 생성
+ * 1224_김주형_파일 크기 초과 처리 추가
  */
 
 import com.premis.global.common.ApiResponse;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -47,6 +49,12 @@ public class GlobalExceptionHandler {
             HandlerMethodValidationException.class})
     public ResponseEntity<ApiResponse<Void>> handleBadFormat(Exception e) {
         return toResponse(ErrorCode.INVALID_INPUT);
+    }
+
+    // 크기 제한은 application.yml의 multipart 설정이 정한다
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTooLargeFile(MaxUploadSizeExceededException e) {
+        return toResponse(ErrorCode.FILE_TOO_LARGE);
     }
 
     //두 사람이 동시에 같은 값을 저장하면 DB제약이 마지막으로 막는다

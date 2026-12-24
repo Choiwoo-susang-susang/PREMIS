@@ -75,6 +75,10 @@ public class Contract extends BaseEntity {
         this.renewalStatus = ContractRenewalStatus.NONE;
     }
 
+    public void changeContractFile(String contractFilePath) {
+        this.contractFilePath = contractFilePath;
+    }
+
     public void changeApprovalStatus(ApprovalStatus approvalStatus) {
         this.approvalStatus = approvalStatus;
     }
