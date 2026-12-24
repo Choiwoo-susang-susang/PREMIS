@@ -2,6 +2,7 @@ package com.premis.global.exception;
 
 /*
  * 1217_김주형_예외를 공통 응답으로 바꾸는 처리 생성
+ * 1224_백종민_본문을 직접 검사했을 때 틀린 항목을 알려 주는 처리 추가
  */
 
 import com.premis.global.common.ApiResponse;
@@ -22,6 +23,9 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import jakarta.validation.ConstraintViolationException;
+
+
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -38,6 +42,16 @@ public class GlobalExceptionHandler {
         Map<String, String> fieldErrors = new LinkedHashMap<>();
         e.getBindingResult().getFieldErrors()
                 .forEach(error -> fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+        ErrorCode code = ErrorCode.INVALID_INPUT;
+        return ResponseEntity.status(code.getStatus()).body(ApiResponse.fail(fieldErrors, code.getMessage()));
+    }
+
+    // RequestBodyReader로 검사했을 때도 위와 같은 모양으로 응답한다
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiResponse<Map<String, String>>> handleViolation(ConstraintViolationException e) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        e.getConstraintViolations()
+                .forEach(error -> fieldErrors.putIfAbsent(error.getPropertyPath().toString(), error.getMessage()));
         ErrorCode code = ErrorCode.INVALID_INPUT;
         return ResponseEntity.status(code.getStatus()).body(ApiResponse.fail(fieldErrors, code.getMessage()));
     }
