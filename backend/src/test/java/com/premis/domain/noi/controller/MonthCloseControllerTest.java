@@ -1,0 +1,164 @@
+package com.premis.domain.noi.controller;
+
+import com.premis.domain.noi.entity.MonthClose;
+import com.premis.domain.noi.entity.MonthCloseStatus;
+import com.premis.domain.noi.service.NoiService;
+import com.premis.domain.user.entity.UserAccount;
+import com.premis.domain.user.repository.UserAccountRepository;
+import com.premis.global.config.CorsConfig;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
+import com.premis.global.security.Role;
+import com.premis.global.security.SecurityConfig;
+import com.premis.global.security.SecurityErrorHandler;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.OffsetDateTime;
+import java.time.YearMonth;
+import java.util.Optional;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@WebMvcTest(MonthCloseController.class)
+@Import({SecurityConfig.class, SecurityErrorHandler.class, CorsConfig.class})
+public class MonthCloseControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private NoiService noiService;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    @MockitoBean
+    private UserAccountRepository userAccountRepository;
+
+    // 회계 담당자가 미확정 월을 조회하면 해당 월의 첫날과 OPEN 상태를 반환한다.
+    @Test
+    void returnsMonthCloseSuccessfully() throws Exception {
+        // given
+        var month = YearMonth.of(2026, 1);
+        var monthClose = Mockito.mock(MonthClose.class);
+
+        Mockito.when(monthClose.getMonth()).thenReturn(month.atDay(1));
+        Mockito.when(monthClose.getStatus()).thenReturn(MonthCloseStatus.OPEN);
+        Mockito.when(monthClose.getClosedBy()).thenReturn(null);
+        Mockito.when(noiService.getMonthClose(month))
+                .thenReturn(monthClose);
+
+        // when & then
+        mockMvc.perform(get("/api/month-closes/{month}", month)
+                        .with(jwt().authorities(Role.ACCOUNTANT.authority())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.month").value("2026-01-01"))
+                .andExpect(jsonPath("$.data.status").value("OPEN"))
+                .andExpect(jsonPath("$.data.closedBy").doesNotExist())
+                .andExpect(jsonPath("$.data.closedAt").doesNotExist());
+
+        Mockito.verify(noiService).getMonthClose(month);
+    }
+    @Test
+    void cancelsMonthCloseSuccessfully() throws Exception {
+        // given
+        var month = YearMonth.of(2026, 1);
+        var monthClose = Mockito.mock(MonthClose.class);
+
+        Mockito.when(monthClose.getMonth()).thenReturn(month.atDay(1));
+        Mockito.when(monthClose.getStatus()).thenReturn(MonthCloseStatus.OPEN);
+        Mockito.when(monthClose.getClosedBy()).thenReturn(null);
+        Mockito.when(noiService.cancelMonthClose(month))
+                .thenReturn(monthClose);
+
+        // when&then
+        mockMvc.perform(post("/api/month-closes/{month}/cancel", month)
+                        .with(jwt().authorities(Role.ACCOUNTANT.authority())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.month").value("2026-01-01"))
+                .andExpect(jsonPath("$.data.status").value("OPEN"))
+                .andExpect(jsonPath("$.data.closedBy").doesNotExist())
+                .andExpect(jsonPath("$.data.closedAt").doesNotExist());
+        Mockito.verify(noiService).cancelMonthClose(month);
+    }
+
+    // 회계 담당자의 JWT로 계정을 찾아 해당 사용자 ID로 월마감을 확정한다.
+    @Test
+    void confirmsMonthCloseSuccessfully() throws Exception {
+        // given
+        var month = YearMonth.of(2026, 1);
+        var monthClose = Mockito.mock(MonthClose.class);
+        Long userId = 1L;
+        var subject = "test-user";
+        var userAccount = Mockito.mock(UserAccount.class);
+        Mockito.when(userAccount.getId()).thenReturn(userId);
+        Mockito.when(userAccountRepository.findByKeycloakSub(subject))
+                .thenReturn(Optional.of(userAccount));
+
+        Mockito.when(monthClose.getMonth()).thenReturn(month.atDay(1));
+        Mockito.when(monthClose.getStatus()).thenReturn(MonthCloseStatus.LOCKED);
+        Mockito.when(monthClose.getClosedBy()).thenReturn(userId);
+        Mockito.when(monthClose.getClosedAt()).thenReturn(OffsetDateTime.parse("2026-02-01T00:00:00Z"));
+        Mockito.when(noiService.confirmMonthClose(month, userId)).thenReturn(monthClose);
+
+        // when & then
+        mockMvc.perform(post("/api/month-closes/{month}/confirm", month)
+                        .with(jwt().jwt(token -> token.subject(subject))
+                                .authorities(Role.ACCOUNTANT.authority())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.month").value("2026-01-01"))
+                .andExpect(jsonPath("$.data.status").value("LOCKED"))
+                .andExpect(jsonPath("$.data.closedBy").value(userId.intValue()))
+                .andExpect(jsonPath("$.data.closedAt").value("2026-02-01T00:00:00Z"));
+
+        Mockito.verify(userAccountRepository).findByKeycloakSub(subject);
+        Mockito.verify(noiService).confirmMonthClose(month, userId);
+    }
+    @Test
+    void rejectsUnauthenticatedMonthCloseRequest() throws Exception {
+
+        mockMvc.perform(get("/api/month-closes/2026-01"))
+                        .andExpect(status().isUnauthorized());
+        Mockito.verifyNoInteractions(userAccountRepository);
+    }
+    @Test
+    void rejectsMonthCloseRequestWithoutPermission() throws Exception {
+
+        mockMvc.perform(get("/api/month-closes/2026-01")
+                        .with(jwt().authorities(Role.ADMIN.authority())))
+                .andExpect(status().isForbidden());
+        Mockito.verifyNoInteractions(noiService);
+        Mockito.verifyNoInteractions(userAccountRepository);
+    }
+
+    // 해당 월의 마감 정보가 없으면 404와 공통 오류 메시지를 반환한다.
+    @Test
+    void returnsNotFoundWhenMonthCloseIsMissing() throws Exception {
+        // given
+        var month = YearMonth.of(2026, 1);
+        Mockito.when(noiService.getMonthClose(month))
+                .thenThrow(new BusinessException(ErrorCode.MONTH_CLOSE_NOT_FOUND));
+
+        // when & then
+        mockMvc.perform(get("/api/month-closes/{month}", month)
+                        .with(jwt().authorities(Role.ACCOUNTANT.authority())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value(ErrorCode.MONTH_CLOSE_NOT_FOUND.getMessage()));
+
+        Mockito.verify(noiService).getMonthClose(month);
+    }
+}

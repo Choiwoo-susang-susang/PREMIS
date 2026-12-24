@@ -4,6 +4,7 @@ package com.premis.domain.approval.controller;
  * 1221_백종민_결재함 목록·수신자 후보 주소의 응답 코드와 조건 전달 확인
  * 1222_백종민_결재 상세·승인·반려·기각 주소의 응답 코드 확인 추가
  * 1223_백종민_결재함 목록에 올린 종류와 대상 이름이 나오는지 확인하는 테스트 추가
+ * 1224_백종민_결재 다시 올리기 API의 응답 코드 테스트 추가
  */
 
 import static org.mockito.ArgumentMatchers.any;
@@ -30,12 +31,16 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
+import com.premis.domain.approval.dto.ApprovalDecisionRequest;
 import com.premis.domain.approval.dto.ApprovalDetailResponse;
 import com.premis.domain.approval.dto.ApprovalResponse;
+import com.premis.domain.approval.dto.ApprovalResubmitResponse;
 import com.premis.domain.approval.dto.ApproverResponse;
 import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.approval.entity.ApprovalType;
+import com.premis.domain.approval.service.ApprovalResubmitService;
 import com.premis.domain.approval.service.ApprovalService;
 import com.premis.global.common.PageResponse;
 import com.premis.global.config.CorsConfig;
@@ -43,6 +48,9 @@ import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
 import com.premis.global.security.SecurityConfig;
 import com.premis.global.security.SecurityErrorHandler;
+
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validation;
 
 @WebMvcTest(ApprovalController.class)
 @Import({SecurityConfig.class, SecurityErrorHandler.class, CorsConfig.class})
@@ -58,6 +66,9 @@ class ApprovalControllerTest {
     // 주소 → 서비스 전달만 확인하므로 서비스는 가짜로 둔다
     @MockitoBean
     private ApprovalService approvalService;
+
+    @MockitoBean
+    private ApprovalResubmitService approvalResubmitService;
 
     // 토큰 없이 결재함을 열면 401
     @Test
@@ -200,6 +211,58 @@ class ApprovalControllerTest {
         mockMvc.perform(post("/api/approvals/100/approve").with(role("PM")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(approvalService);
+    }
+
+    // PM이 고쳐서 다시 올리면 201과 새 결재 번호
+    @Test
+    void resubmit_returns201_whenPmRole() throws Exception {
+        given(approvalResubmitService.resubmit(any(Jwt.class), eq(100L), any()))
+                .willReturn(new ApprovalResubmitResponse(101L));
+
+        resubmit("PM", "{\"newRent\":1100000}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.approvalId").value(101));
+    }
+
+    // 경영진은 다시 올릴 수 없고, 본문이 없으면 400
+    @Test
+    void resubmit_isBlocked_whenExecutiveOrNoBody() throws Exception {
+        resubmit("EXECUTIVE", "{}").andExpect(status().isForbidden());
+        resubmit("PM", "").andExpect(status().isBadRequest());
+        verifyNoInteractions(approvalResubmitService);
+    }
+
+    // 고친 내용에 틀린 값이 있으면 400과 함께 항목마다 안내 문구가 나온다
+    @Test
+    void resubmit_returns400WithFields_whenValueMissing() throws Exception {
+        given(approvalResubmitService.resubmit(any(Jwt.class), eq(100L), any())).willThrow(reasonMissing());
+
+        resubmit("PM", "{}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."))
+                .andExpect(jsonPath("$.data.reason").value("사유를 입력해 주세요."));
+    }
+
+    // 이미 다시 올린 결재면 409와 안내 문구
+    @Test
+    void resubmit_returns409_whenAlreadyResubmitted() throws Exception {
+        given(approvalResubmitService.resubmit(any(Jwt.class), eq(100L), any()))
+                .willThrow(new BusinessException(ErrorCode.APPROVAL_ALREADY_RESUBMITTED));
+
+        resubmit("PM", "{}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("이미 다시 올린 결재입니다."));
+    }
+
+    private ResultActions resubmit(String role, String body) throws Exception {
+        return mockMvc.perform(post("/api/approvals/100/resubmit").with(role(role))
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    // 사유를 비운 반려 요청으로 실제 검사 오류를 만든다
+    private ConstraintViolationException reasonMissing() {
+        return new ConstraintViolationException(Validation.buildDefaultValidatorFactory().getValidator()
+                .validate(new ApprovalDecisionRequest(" ")));
     }
 
     private ApprovalDetailResponse detail(ApprovalStatus status) {

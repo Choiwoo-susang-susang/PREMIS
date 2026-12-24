@@ -6,15 +6,20 @@ package com.premis.domain.noi.service;
  */
 
 import com.premis.domain.building.repository.BuildingRepository;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
+import com.premis.domain.noi.entity.MonthClose;
+import com.premis.domain.noi.entity.MonthCloseStatus;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
+import com.premis.domain.noi.repository.MonthCloseRepository;
 import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository;
-import org.assertj.core.api.ObjectAssert;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -41,6 +46,12 @@ public class NoiServiceTest {
 
     @Mock
     private BuildingRepository buildingRepository;
+
+    @Mock
+    private MonthClose monthClose;
+
+    @Mock
+    private MonthCloseRepository monthCloseRepository;
 
     @InjectMocks
     private NoiService noiService;
@@ -333,8 +344,8 @@ public class NoiServiceTest {
         var endMonth = LocalDate.of(2026, 1, 1);
 
         assertThatThrownBy(() -> noiService.getBuildingMonthKpis(buildingId, startMonth, endMonth))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("시작 월은 종료 월보다 늦을 수 없습니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_MONTH_RANGE));
+
         verifyNoInteractions(buildingMonthKpiRepository);
 
     }
@@ -621,7 +632,7 @@ public class NoiServiceTest {
 
         // when & then
         assertThatThrownBy(() -> noiService.getKpis(null, fromMonth, toMonth))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_MONTH_RANGE));
         verifyNoInteractions(buildingMonthKpiRepository);
     }
 
@@ -1374,5 +1385,207 @@ public class NoiServiceTest {
         assertThat(result).isEmpty();
         verify(buildingRepository).findAllActiveBuildingIds();
         verifyNoInteractions(monthlyKpiAggregationRepository, buildingMonthKpiRepository);
+    }
+
+    private void mockMonthClose(LocalDate month, MonthCloseStatus status) {
+        when(monthCloseRepository.findById(month)).thenReturn(Optional.of(monthClose));
+        when(monthClose.getStatus()).thenReturn(status);
+    }
+
+    // 마감 확정 월은 중복 조회나 신규 저장 전에 차단한다.
+    @Test
+    void rejectsSavingKpiForLockedMonth() {
+        var input = monthlyKpiInput();
+        mockMonthClose(input.month(), MonthCloseStatus.LOCKED);
+
+        assertThatThrownBy(() -> noiService.saveMonthlyKpi(input))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_LOCKED));
+
+
+        verifyNoInteractions(buildingMonthKpiRepository);
+    }
+
+    // 마감 확정 월은 기존 KPI를 불러와 변경하기 전에 차단한다.
+    @Test
+    void rejectsRecalculatingKpiForLockedMonth() {
+        var input = monthlyKpiInput();
+        mockMonthClose(input.month(), MonthCloseStatus.LOCKED);
+
+        assertThatThrownBy(() -> noiService.recalculateMonthlyKpi(input))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_LOCKED));
+
+
+        verifyNoInteractions(buildingMonthKpiRepository);
+    }
+
+    // 마감 확정 월은 활성 건물 목록 조회와 집계를 시작하지 않는다.
+    @Test
+    void rejectsSavingAllKpisForLockedMonth() {
+        mockMonthClose(monthStart, MonthCloseStatus.LOCKED);
+
+        assertThatThrownBy(() -> noiService.aggregateAndSaveAllMonthlyKpis(targetMonth))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_LOCKED));
+
+
+        verifyNoInteractions(buildingRepository, monthlyKpiAggregationRepository, buildingMonthKpiRepository);
+    }
+
+    // 현재 정책상 마감 전과 검토 중인 월에는 신규 KPI 저장을 허용한다.
+    @ParameterizedTest
+    @EnumSource(value = MonthCloseStatus.class, names = {"OPEN", "REVIEW"})
+    void savesKpiForUnlockedMonth(MonthCloseStatus status) {
+        var input = monthlyKpiInput();
+        mockMonthClose(input.month(), status);
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(false);
+        when(buildingMonthKpiRepository.save(any(BuildingMonthKpi.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = noiService.saveMonthlyKpi(input);
+
+        assertThat(result.getMonth()).isEqualTo(input.month());
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(buildingMonthKpiRepository).save(result);
+    }
+
+    // 월마감 기록이 아직 없는 월에도 기존 KPI를 재집계할 수 있다.
+    @Test
+    void recalculatesKpiWhenMonthCloseIsMissing() {
+        var input = monthlyKpiInput();
+        when(monthCloseRepository.findById(input.month())).thenReturn(Optional.empty());
+        var existing = BuildingMonthKpi.builder()
+                .buildingId(input.buildingId())
+                .month(input.month())
+                .noi(BigDecimal.ZERO)
+                .build();
+        when(buildingMonthKpiRepository.findByBuildingIdAndMonth(input.buildingId(), input.month()))
+                .thenReturn(Optional.of(existing));
+
+        var result = noiService.recalculateMonthlyKpi(input);
+
+        assertThat(result).isSameAs(existing);
+        assertThat(result.getNoi()).isEqualByComparingTo("9500000");
+        verify(monthCloseRepository).findById(input.month());
+        verify(buildingMonthKpiRepository, never()).save(any());
+    }
+
+    // 활성 건물의 KPI가 모두 계산된 월은 마감을 확정한다.
+    @Test
+    void confirmsMonthCloseWhenAllActiveBuildingsHaveKpi() {
+        var targetMonth = YearMonth.of(2026, 1);
+        var month = targetMonth.atDay(1);
+        when(monthCloseRepository.findById(month)).thenReturn(Optional.of(monthClose));
+        when(buildingRepository.findAllActiveBuildingIds()).thenReturn(List.of(1L, 2L));
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(1L, month)).thenReturn(true);
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(2L, month)).thenReturn(true);
+
+        var result = noiService.confirmMonthClose(targetMonth, 10L);
+
+        assertThat(result).isSameAs(monthClose);
+        verify(monthClose).confirm(10L);
+    }
+
+    // KPI가 계산되지 않은 활성 건물이 있으면 마감을 확정하지 않는다.
+    @Test
+    void rejectsMonthCloseWhenKpiIsMissing() {
+        var targetMonth = YearMonth.of(2026, 1);
+        var month = targetMonth.atDay(1);
+        when(monthCloseRepository.findById(month)).thenReturn(Optional.of(monthClose));
+        when(buildingRepository.findAllActiveBuildingIds()).thenReturn(List.of(1L, 2L));
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(1L, month)).thenReturn(true);
+        when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(2L, month)).thenReturn(false);
+
+        assertThatThrownBy(() -> noiService.confirmMonthClose(targetMonth, 10L))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.KPI_NOT_CALCULATED));
+
+
+        verify(monthClose, never()).confirm(any());
+    }
+
+    // 마감 정보가 없는 월은 확정할 수 없다.
+    @Test
+    void rejectsMonthCloseWhenMonthCloseIsMissing() {
+        var targetMonth = YearMonth.of(2026, 1);
+        when(monthCloseRepository.findById(targetMonth.atDay(1))).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> noiService.confirmMonthClose(targetMonth, 10L))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_NOT_FOUND));
+
+
+        verifyNoInteractions(buildingRepository, buildingMonthKpiRepository);
+    }
+
+    // 마감이 확정된 월의 마감을 취소한다.
+    @Test
+    void cancelsMonthCloseSuccessfully() {
+        var targetMonth = YearMonth.of(2026, 1);
+        var month = targetMonth.atDay(1);
+        when(monthCloseRepository.findById(month)).thenReturn(Optional.of(monthClose));
+        // when
+        var result = noiService.cancelMonthClose(targetMonth);
+
+        // then
+        assertThat(result).isSameAs(monthClose);
+        verify(monthClose).cancel();
+        verify(monthCloseRepository).findById(month);
+        verify(monthCloseRepository,never()).save(any());
+    }
+
+    // 마감 정보가 없는 월은 마감 취소를 할 수 없다.
+    @Test
+    void rejectsCancelWhenMonthCloseIsMissing() {
+        // given
+        when(monthCloseRepository.findById(monthStart)).thenReturn(Optional.empty());
+
+        // When & Then
+        assertThatThrownBy(()->noiService.cancelMonthClose(targetMonth))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_NOT_FOUND));
+
+        verify(monthCloseRepository).findById(monthStart);
+        verify(monthClose, never()).cancel();
+        verify(monthCloseRepository, never()).save(any());
+    }
+
+    // 마감이 확정되지 않은 월을 취소하면 예외를 전달한다.
+    @Test
+    void rejectsCancelWhenMonthIsNotLocked() {
+        // Given
+        when(monthCloseRepository.findById(monthStart))
+                .thenReturn(Optional.of(monthClose));
+        doThrow(new BusinessException(ErrorCode.MONTH_NOT_LOCKED))
+                .when(monthClose).cancel();
+
+        // When & Then
+        assertThatThrownBy(()->noiService.cancelMonthClose(targetMonth))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_NOT_LOCKED));
+        verify(monthCloseRepository).findById(monthStart);
+        verify(monthClose).cancel();
+        verify(monthCloseRepository, never()).save(any());
+    }
+    // 월마감 조회
+    @Test
+    void returnsMonthCloseWhenMonthCloseExists() {
+        // Given
+        when(monthCloseRepository.findById(monthStart))
+                .thenReturn(Optional.of(monthClose));
+        //when
+        var result = noiService.getMonthClose(targetMonth);
+
+        //then
+        assertThat(result).isSameAs(monthClose);
+        verify(monthCloseRepository).findById(monthStart);
+    }
+    // 월마감 정보가 없는 경우 예외 발생
+    @Test
+    void rejectMonthCloseWhenMonthCloseMissing() {
+        // given
+        when(monthCloseRepository.findById(targetMonth.atDay(1))).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> noiService.getMonthClose(targetMonth))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_NOT_FOUND));
+
+
+        verifyNoInteractions(buildingRepository, buildingMonthKpiRepository);
     }
 }

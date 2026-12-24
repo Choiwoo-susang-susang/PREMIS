@@ -2,6 +2,7 @@ package com.premis.domain.contract.service;
 
 /*
  * 1223_백종민_계약 결재를 처리하면 계약 조건과 결재 화면 정보가 맞게 바뀌는지 테스트 추가
+ * 1224_백종민_신규 승인을 막던 테스트를 빼고 신규 승인 테스트 파일 따로 추가
  */
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,7 +50,7 @@ import com.premis.global.exception.ErrorCode;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
 @ImportAutoConfiguration(JacksonAutoConfiguration.class)
 @Import({JpaAuditingConfig.class, AuditLogService.class, ContractConditionService.class,
-        ContractApprovalHandler.class, ContractApprovalReader.class})
+        VirtualAccountService.class, ContractApprovalHandler.class, ContractApprovalReader.class})
 class ContractApprovalTest {
 
     private static final Long CONTRACT = 10L;
@@ -86,7 +87,8 @@ class ContractApprovalTest {
         insertUnit();
         insertContract(CONTRACT, 1L, "가나상사");
         insertTerm(CONTRACT, START, END, 1_000_000);
-        jdbc.update("insert into app.mgmt_fee_item(id, name) values (1, '청소비'), (2, '경비비')");
+        jdbc.update("insert into app.mgmt_fee_item(id, code, name, is_taxable, is_active, created_at) "
+                + "values (1, 'CLEANING', '청소비', true, true, now()), (2, 'SECURITY', '경비비', true, true, now())");
         jdbc.update("insert into app.contract_term_mgmt_item(contract_term_id, item_id, amount, created_at) "
                 + "select id, 1, 100000, now() from app.contract_term");
     }
@@ -164,14 +166,6 @@ class ContractApprovalTest {
         assertError(approval, ErrorCode.CONTRACT_TERM_CHANGED);
     }
 
-    // 신규 승인은 가상계좌번호 배정과 함께 만들 때까지 막아 둔다
-    @Test
-    void onApproved_throws_whenNew() {
-        Approval approval = submit(ContractChangeType.NEW, NEXT_START, NEXT_END, 1_200_000);
-
-        assertThatThrownBy(() -> approve(approval)).isInstanceOf(IllegalStateException.class);
-    }
-
     // 신규를 반려·기각하면 계약도 반려·기각이 된다
     @Test
     void onRejected_changesContractStatus_whenNew() {
@@ -235,7 +229,9 @@ class ContractApprovalTest {
     private void insertContract(Long contractId, Long tenantId, String tenantName) {
         jdbc.update("insert into app.tenant(id, tenant_code, company_name, is_active, created_at) "
                 + "values (?, ?, ?, true, now())", tenantId, "T0000" + tenantId, tenantName);
-        jdbc.update("insert into app.contract(id, unit_id, tenant_id, approval_status) values (?, 1, ?, 'APPROVED')",
+        jdbc.update("insert into app.contract(id, unit_id, tenant_id, approval_status, "
+                        + "deposit, source, renewal_status, created_at) "
+                        + "values (?, 1, ?, 'APPROVED', 0, 'MANUAL', 'NONE', now())",
                 contractId, tenantId);
     }
 

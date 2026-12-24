@@ -2,6 +2,8 @@ package com.premis.global.exception;
 
 /*
  * 1217_김주형_예외를 공통 응답으로 바꾸는 처리 생성
+ * 1224_백종민_본문을 직접 검사했을 때 틀린 항목을 알려 주는 처리 추가
+ * 1224_김주형_파일 크기 초과 처리 추가
  */
 
 import com.premis.global.common.ApiResponse;
@@ -18,9 +20,13 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+
+import jakarta.validation.ConstraintViolationException;
+
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -42,11 +48,27 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(code.getStatus()).body(ApiResponse.fail(fieldErrors, code.getMessage()));
     }
 
+    // RequestBodyReader로 검사했을 때도 위와 같은 모양으로 응답한다
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiResponse<Map<String, String>>> handleViolation(ConstraintViolationException e) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        e.getConstraintViolations()
+                .forEach(error -> fieldErrors.putIfAbsent(error.getPropertyPath().toString(), error.getMessage()));
+        ErrorCode code = ErrorCode.INVALID_INPUT;
+        return ResponseEntity.status(code.getStatus()).body(ApiResponse.fail(fieldErrors, code.getMessage()));
+    }
+
     // 숫자 자리에 글자를 보내거나 페이지 크기가 범위를 벗어나는 등 형식이 틀린 요청
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             HandlerMethodValidationException.class})
     public ResponseEntity<ApiResponse<Void>> handleBadFormat(Exception e) {
         return toResponse(ErrorCode.INVALID_INPUT);
+    }
+
+    // 크기 제한은 application.yml의 multipart 설정이 정한다
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTooLargeFile(MaxUploadSizeExceededException e) {
+        return toResponse(ErrorCode.FILE_TOO_LARGE);
     }
 
     //두 사람이 동시에 같은 값을 저장하면 DB제약이 마지막으로 막는다
