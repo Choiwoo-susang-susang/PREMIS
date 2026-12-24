@@ -168,11 +168,13 @@ class ContractResubmitTest {
                 + "values (1, 1, '302', 3, 66, 0, true, now())");
         jdbc.update("insert into app.tenant(id, tenant_code, company_name, is_active, created_at) "
                 + "values (1, 'T00001', '가나상사', true, now())");
-        jdbc.update("insert into app.contract(id, unit_id, tenant_id, approval_status) values (?, 1, 1, 'APPROVED')",
-                CONTRACT);
+        jdbc.update("insert into app.contract(id, unit_id, tenant_id, approval_status, "
+                + "deposit, source, renewal_status, created_at) "
+                + "values (?, 1, 1, 'APPROVED', 0, 'MANUAL', 'NONE', now())", CONTRACT);
         jdbc.update("insert into app.contract_term(contract_id, unit_id, start_date, end_date, rent, created_at) "
                 + "values (?, 1, ?, ?, 1000000, now())", CONTRACT, START, END);
-        jdbc.update("insert into app.mgmt_fee_item(id, name) values (1, '청소비')");
+        jdbc.update("insert into app.mgmt_fee_item(id, code, name, is_taxable, is_active, created_at) "
+                + "values (1, 'CLEANING', '청소비', true, true, now())");
     }
 
     // PM이 정정을 올렸다가 반려된 상태

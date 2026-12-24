@@ -12,11 +12,13 @@ import com.premis.domain.accounting.repository.AccountCodeRepository;
 import com.premis.domain.accounting.repository.JournalEntryRepository;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -38,7 +40,7 @@ public class AccountingService {
     }
 
     // 청구 -> 차변 : 미수금 / 대변 : 임대수익·관리비수익·부가세예수금
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public Long postCharge(ChargeJournalRequest request) {
         checkPositive(request.totalAmount());
 
@@ -55,8 +57,40 @@ public class AccountingService {
         return save(entry);
     }
 
+    // 수납 -> 차변 : 보통예금 / 대변 : 미수금
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long postReceipt(Long allocationId, Long buildingId, LocalDate depositDate, BigDecimal amount) {
+        checkPositive(amount);
 
-        private void checkPositive(BigDecimal amount){
+        JournalEntry entry = JournalEntry.receipt(
+                allocationId,
+                buildingId,
+                YearMonth.from(depositDate),
+                LocalDate.now(SEOUL));
+        entry.debit(account(JournalAccount.BANK_DEPOSIT), amount);
+        entry.credit(account(JournalAccount.RECEIVABLE), amount);
+
+        return save(entry);
+    }
+
+    // 임대인 지급액 -> 차변 : 지급임차료 / 대변 : 미지급금
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long postLeasePayment(Long expenseEntryId, Long buildingId, YearMonth expenseMonth, BigDecimal amount) {
+        checkPositive(amount);
+
+        JournalEntry entry = JournalEntry.expense(
+                expenseEntryId,
+                buildingId,
+                expenseMonth,
+                LocalDate.now(SEOUL));
+        entry.debit(account(JournalAccount.LEASE_EXPENSE), amount);
+        entry.credit(account(JournalAccount.PAYABLE), amount);
+
+        return save(entry);
+    }
+
+
+    private void checkPositive(BigDecimal amount){
         if (amount.signum() <= 0){
             throw new BusinessException(ErrorCode.INVALID_JOURNAL_AMOUNT);
         }

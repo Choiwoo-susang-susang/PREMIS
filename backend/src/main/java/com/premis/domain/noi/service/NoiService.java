@@ -6,10 +6,12 @@ package com.premis.domain.noi.service;
  */
 
 import com.premis.domain.building.entity.Building;
+import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.dto.NoiResponse;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
+import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,6 +19,8 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.Month;
+import java.time.Year;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +31,8 @@ public class NoiService {
 
     // Lombok이 생성자를 만들고 Spring이 그 생성자에 저장소를 주입한다.
     private final BuildingMonthKpiRepository buildingMonthKpiRepository;
+    private final MonthlyKpiAggregationRepository monthlyKpiAggregationRepository;
+    private final BuildingRepository buildingRepository;
 
     // 임대료와 관리비를 합한 수입에서 운영비를 차감해 순영업소득(NOI)을 구한다.
     public BigDecimal calculateNoi(BigDecimal rentalIncome, BigDecimal managementFee, BigDecimal operatingExpense) {
@@ -76,7 +82,8 @@ public class NoiService {
     // 건물과 월로 KPI 한 건을 찾는다. 해당 월의 자료가 필수인 조회에서 사용한다.
     @Transactional(readOnly = true)
     public BuildingMonthKpi getBuildingMonthKpi(Long buildingId, LocalDate month) {
-        return buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month).orElseThrow(() -> new IllegalArgumentException("해당월의 KPI가 없습니다."));
+        return buildingMonthKpiRepository.findByBuildingIdAndMonth(buildingId, month)
+                .orElseThrow(() -> new IllegalArgumentException("해당월의 KPI가 없습니다."));
     }
 
     // 시작월과 종료월을 포함해 월순으로 조회한다. 두 월이 같으면 한 달만 조회하고 자료가 없으면 빈 목록을 반환한다.
@@ -147,6 +154,10 @@ public class NoiService {
         }
 
         var kpi = createMonthlyKpi(input);
+
+        // 신규 저장 전에 전월 대비 NOI 증감액을 반영한다.
+        updateNoiChange(kpi);
+
         return buildingMonthKpiRepository.save(kpi);
     }
 
@@ -158,7 +169,99 @@ public class NoiService {
 
         var recalculateNoi = calculateNoi(input.rentIncome(), input.mgmtIncome(), input.operatingExpense()).add(input.otherIncome());
         kpi.updateMonthlyKpi(input, recalculateNoi);
+        // 재집계로 초기화된 전월 비교정보를 변경된 NOI 기준으로 다시 계산한다.
+        updateNoiChange(kpi);
 
         return kpi;
+    }
+
+    public MonthlyKpiInput aggregateMonthlyKpi(
+            Long buildingId,
+            YearMonth targetMonth
+    ) {
+        var monthStart = targetMonth.atDay(1);
+        var monthEnd = targetMonth.atEndOfMonth();
+        var income = monthlyKpiAggregationRepository.findMonthlyIncome(buildingId, monthStart);
+        var operatingExpense = monthlyKpiAggregationRepository.findMonthlyOperatingExpense(buildingId, monthStart);
+        var leasePayment = monthlyKpiAggregationRepository.findMonthlyLeasePayment(buildingId, monthStart);
+        var totalUnits = monthlyKpiAggregationRepository.countTotalUnits(buildingId);
+        var vacantUnits = monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd);
+        var expenseRegistered = monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart);
+        var masterLeaseRegistered = monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart);
+        return new MonthlyKpiInput(
+                buildingId,
+                monthStart,
+                income.getRentIncome(),
+                income.getMgmtIncome(),
+                BigDecimal.ZERO,
+                operatingExpense,
+                Math.toIntExact(totalUnits),
+                Math.toIntExact(vacantUnits),
+                expenseRegistered,
+                leasePayment,
+                masterLeaseRegistered
+        );
+    }
+
+    @Transactional
+    public BuildingMonthKpi aggregateAndSaveMonthlyKpi(
+            Long buildingId,
+            YearMonth targetMonth
+    ) {
+        var input = aggregateMonthlyKpi(buildingId, targetMonth);
+        return saveMonthlyKpi(input);
+    }
+
+    @Transactional
+    public BuildingMonthKpi aggregateAndRecalculateMonthlyKpi(
+            Long buildingId,
+            YearMonth targetMonth
+    ) {
+        var aggregateMonthlyKpi = aggregateMonthlyKpi(buildingId, targetMonth);
+        return recalculateMonthlyKpi(aggregateMonthlyKpi);
+    }
+
+    // 전월 KPI를 조회하여 비교 가능 여부와 NOI 증감액을 계산하고 당월 KPI에 반영한다.
+    private void updateNoiChange(BuildingMonthKpi currentKpi) {
+
+
+        // 최초 집계 월에는 전월 자료가 없을 수 있어 저장소에서 직접 조회한다.
+        var previousMonthKpi = buildingMonthKpiRepository.findByBuildingIdAndMonth(currentKpi.getBuildingId(), currentKpi.getMonth().minusMonths(1)).orElse(null);
+
+        // 비교 가능 여부
+        var comparable = isComparable(currentKpi, previousMonthKpi);
+        // 비교할 수 없는 경우는 null로, 두 달의 NOI가 같은 경우는 0원으로 구분한다.
+
+        var noiChange = comparable ?
+                calculateNoiChange(currentKpi.getNoi(), previousMonthKpi.getNoi())
+                : null;
+        currentKpi.updateNoiChange(comparable, noiChange);
+    }
+
+    // 활성 건물 전체의 월별 KPI를 집계한다.
+    @Transactional(readOnly = true)
+    public List<MonthlyKpiInput> aggregateAllMonthlyKpis(YearMonth targetMonth) {
+        var buildingIds = buildingRepository.findAllActiveBuildingIds();
+        return buildingIds.stream()
+                .map(buildingId-> aggregateMonthlyKpi(buildingId, targetMonth))
+                .toList();
+    }
+
+    // 활성 건물전체의 월별 KPI를 집계하고 신규저장하거나 재집계한다.
+    @Transactional
+    public List<BuildingMonthKpi> aggregateAndSaveAllMonthlyKpis(YearMonth targetMonth) {
+        var inputs = aggregateAllMonthlyKpis(targetMonth);
+        return inputs.stream()
+                .map(this::saveOrRecalculateMonthlyKpi)
+                .toList();
+    }
+
+    private BuildingMonthKpi saveOrRecalculateMonthlyKpi(
+            MonthlyKpiInput input
+    ) {
+
+        return buildingMonthKpiRepository.existsByBuildingIdAndMonth(input.buildingId(), input.month()) ?
+                recalculateMonthlyKpi(input) :
+                saveMonthlyKpi(input);
     }
 }

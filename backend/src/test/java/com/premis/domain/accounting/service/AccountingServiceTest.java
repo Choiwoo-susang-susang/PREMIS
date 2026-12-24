@@ -29,6 +29,9 @@ import java.time.YearMonth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.premis.domain.accounting.entity.JournalEntryType;
+import java.time.LocalDate;
+
 
 
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.hbm2ddl.create_namespaces=true")
@@ -68,10 +71,11 @@ public class AccountingServiceTest {
     }
 
     private void assertLine(JournalLine line, String accountName, String debit, String credit) {
-        assertThat(line.getAccount().getName()).isEqualTo(accountName);
-        assertThat(line.getDebit()).isEqualByComparingTo(debit);
-        assertThat(line.getCredit()).isEqualByComparingTo(credit);
+        assertThat(line.getAccount().getName()).as("계정과목 위치").isEqualTo(accountName);
+        assertThat(line.getDebit()).as(accountName + " 차변 금액").isEqualByComparingTo(debit);
+        assertThat(line.getCredit()).as(accountName + " 대변 금액").isEqualByComparingTo(credit);
     }
+
 
 
 
@@ -123,6 +127,64 @@ public class AccountingServiceTest {
                 .hasMessage(ErrorCode.JOURNAL_NOT_BALANCED.getMessage());
         assertThat(journalEntryRepository.count()).isZero();
     }
+
+    @Test
+    @DisplayName("입금 전표는 차변에 보통예금, 대변에 미수금을 적는다")
+    void postsReceipt() {
+        // given
+        LocalDate depositDate = LocalDate.of(2026, 11, 13);
+        BigDecimal amount = new BigDecimal("4749200");
+
+        // when
+        Long entryId = accountingService.postReceipt(8L, 1L, depositDate, amount);
+
+        // then
+        JournalEntry entry = findFromDb(entryId);
+        assertThat(entry.getEntryType()).isEqualTo(JournalEntryType.RECEIPT);
+        assertThat(entry.getAllocationId()).isEqualTo(8L);
+        assertThat(entry.getBuildingId()).isEqualTo(1L);
+        assertThat(entry.getAccountingMonth()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(entry.getLines()).hasSize(2);
+        assertLine(entry.getLines().get(0), "보통예금", "4749200", "0");
+        assertLine(entry.getLines().get(1), "미수금", "0", "4749200");
+    }
+
+    @Test
+    @DisplayName("입금액이 0원이면 전표를 만들지 않는다")
+    void rejectsZeroReceipt() {
+        // given
+        LocalDate depositDate = LocalDate.of(2026, 11, 13);
+
+        // when & then
+        assertThatThrownBy(() -> accountingService.postReceipt(8L, 1L, depositDate, BigDecimal.ZERO))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(ErrorCode.INVALID_JOURNAL_AMOUNT.getMessage());
+        assertThat(journalEntryRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("임대인 지급액 전표는 차변에 지급임차료, 대변에 미지급금을 적는다")
+    void postsLeasePayment() {
+        // given
+        YearMonth expenseMonth = YearMonth.of(2026, 11);
+        BigDecimal amount = new BigDecimal("32200000");
+
+        // when
+        Long entryId = accountingService.postLeasePayment(34L, 1L, expenseMonth, amount);
+
+        // then
+        JournalEntry entry = findFromDb(entryId);
+        assertThat(entry.getEntryType()).isEqualTo(JournalEntryType.EXPENSE);
+        assertThat(entry.getExpenseEntryId()).isEqualTo(34L);
+        assertThat(entry.getBuildingId()).isEqualTo(1L);
+        assertThat(entry.getAccountingMonth()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(entry.getLines()).hasSize(2);
+        assertLine(entry.getLines().get(0), "지급임차료", "32200000", "0");
+        assertLine(entry.getLines().get(1), "미지급금", "0", "32200000");
+    }
+
+
+
 
 
 

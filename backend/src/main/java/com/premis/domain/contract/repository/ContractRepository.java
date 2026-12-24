@@ -3,11 +3,13 @@ package com.premis.domain.contract.repository;
 /*
  * 1222_김주형_승인 대기 계약이 있는 호실, 진행 중인 계약 조회 생성
  * 1222_김주형_임차인의 계약 목록 조회 추가
+ * 1223_김주형_승인 대기 중인 신규 계약과의 기간 겹침 확인 추가
  */
 
 import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.contract.dto.TenantContract;
 import com.premis.domain.contract.entity.Contract;
+import com.premis.domain.contract.entity.ContractChangeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -54,4 +56,16 @@ public interface ContractRepository extends JpaRepository<Contract, Long> {
             order by c.id desc
             """)
     List<TenantContract> findTenantContracts(@Param("tenantId") Long tenantId);
+
+    // 승인 대기 중인 신규 계약은 아직 계약 조건이 없어서 상신 내용의 기간으로 확인한다. 하루만 겹쳐도 true
+    @Query("""
+            select count(r) > 0 from ContractChangeRequest r
+            where r.contractId in (select c.id from Contract c where c.unitId = :unitId)
+            and r.approvalId in (select a.id from Approval a where a.status = ApprovalStatus.PENDING)
+            and r.changeType = ContractChangeType.NEW
+            and r.newStart <= :end
+            and r.newEnd >= :start
+            """)
+    boolean existsPendingOverlap(@Param("unitId") Long unitId,
+                                 @Param("start") LocalDate start, @Param("end") LocalDate end);
 }

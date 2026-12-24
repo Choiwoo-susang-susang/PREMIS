@@ -3,9 +3,11 @@ package com.premis.domain.contract.entity;
 /*
  * 1222_김주형_계약 엔티티 생성 (호실 승인 대기 확인용)
  * 1223_백종민_결재 결과에 맞춰 계약의 승인 상태를 바꾸는 메서드 추가
+ * 1223_김주형_계약 등록에 필요한 나머지 컬럼과 생성자 추가
  */
 
 import com.premis.domain.approval.entity.ApprovalStatus;
+import com.premis.global.common.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -18,12 +20,13 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-// 보증금, 가상계좌 등 나머지 컬럼은 계약 등록(F-14)에서 추가한다
+import java.math.BigDecimal;
+
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "contract", schema = "app")
-public class Contract {
+public class Contract extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -39,6 +42,42 @@ public class Contract {
     @Enumerated(EnumType.STRING)
     @Column(name = "approval_status", nullable = false, length = 10)
     private ApprovalStatus approvalStatus;
+
+    @Column(nullable = false, precision = 15, scale = 0)
+    private BigDecimal deposit;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private ContractSource source;
+
+    @Column(name = "contract_file_path", length = 500)
+    private String contractFilePath;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "renewal_status", nullable = false, length = 10)
+    private ContractRenewalStatus renewalStatus;
+
+    // 승인될 때 배정된다. 승인 전에는 비어 있다
+    @Column(name = "virtual_account_no", length = 20)
+    private String virtualAccountNo;
+
+    @Column(name = "created_by", updatable = false)
+    private Long createdBy;
+
+    // 화면에서 등록한 계약은 승인 대기로 시작한다
+    public Contract(Long unitId, Long tenantId, BigDecimal deposit, Long createdBy) {
+        this.unitId = unitId;
+        this.tenantId = tenantId;
+        this.deposit = deposit;
+        this.createdBy = createdBy;
+        this.approvalStatus = ApprovalStatus.PENDING;
+        this.source = ContractSource.MANUAL;
+        this.renewalStatus = ContractRenewalStatus.NONE;
+    }
+
+    public void changeContractFile(String contractFilePath) {
+        this.contractFilePath = contractFilePath;
+    }
 
     public void changeApprovalStatus(ApprovalStatus approvalStatus) {
         this.approvalStatus = approvalStatus;
