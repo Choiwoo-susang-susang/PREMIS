@@ -86,7 +86,8 @@ class ContractApprovalTest {
         insertUnit();
         insertContract(CONTRACT, 1L, "가나상사");
         insertTerm(CONTRACT, START, END, 1_000_000);
-        jdbc.update("insert into app.mgmt_fee_item(id, name) values (1, '청소비'), (2, '경비비')");
+        jdbc.update("insert into app.mgmt_fee_item(id, code, name, is_taxable, is_active, created_at) "
+                + "values (1, 'CLEANING', '청소비', true, true, now()), (2, 'SECURITY', '경비비', true, true, now())");
         jdbc.update("insert into app.contract_term_mgmt_item(contract_term_id, item_id, amount, created_at) "
                 + "select id, 1, 100000, now() from app.contract_term");
     }
@@ -235,7 +236,9 @@ class ContractApprovalTest {
     private void insertContract(Long contractId, Long tenantId, String tenantName) {
         jdbc.update("insert into app.tenant(id, tenant_code, company_name, is_active, created_at) "
                 + "values (?, ?, ?, true, now())", tenantId, "T0000" + tenantId, tenantName);
-        jdbc.update("insert into app.contract(id, unit_id, tenant_id, approval_status) values (?, 1, ?, 'APPROVED')",
+        jdbc.update("insert into app.contract(id, unit_id, tenant_id, approval_status, "
+                        + "deposit, source, renewal_status, created_at) "
+                        + "values (?, 1, ?, 'APPROVED', 0, 'MANUAL', 'NONE', now())",
                 contractId, tenantId);
     }
 
