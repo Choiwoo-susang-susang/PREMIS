@@ -1,6 +1,7 @@
 .idea/
 *.iml
 .gradle/
+uploads/
 build/
 out/
 .env
@@ -8,3 +9,4 @@ out/
 !.env.example
 application-local.yml
 application-secret.yml
+.DS_Store

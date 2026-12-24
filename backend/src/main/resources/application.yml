@@ -1,1 +1,24 @@
-spring.application.name: premis
+spring:
+  application:
+    name: premis
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/premis}
+          audiences: premis-api
+
+# 제한보다 큰 파일을 보내도 연결이 끊기지 않고 오류 안내를 받게 한다
+server:
+  tomcat:
+    max-swallow-size: 100MB
+
+premis:
+  storage:
+    root: ${STORAGE_ROOT:./uploads}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

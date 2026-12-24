@@ -1,0 +1,112 @@
+id,method,url,type,allowedRoles
+API-01,GET,/api/me,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-02,GET,/api/home,,PM EXECUTIVE ACCOUNTANT
+API-03,GET,/api/admin/users,,ADMIN
+API-04,GET,/api/admin/audit-logs,,ADMIN
+API-05,GET,/api/notifications,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-06,GET,/api/notifications/unread-count,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-07,PATCH,/api/notifications/42/read,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-08,GET,/api/upload-templates/DEPOSIT,,PM EXECUTIVE ACCOUNTANT
+API-08,GET,/api/upload-templates/EXPENSE,,PM EXECUTIVE ACCOUNTANT
+API-08,GET,/api/upload-templates/LEGACY_CONTRACT,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-08,GET,/api/upload-templates/LEGACY_PAYMENT,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-09,POST,/api/uploads,DEPOSIT,ACCOUNTANT
+API-09,POST,/api/uploads,EXPENSE,ACCOUNTANT
+API-09,POST,/api/uploads,LEGACY_CONTRACT,ADMIN
+API-09,POST,/api/uploads,LEGACY_PAYMENT,ADMIN
+API-10,GET,/api/uploads,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-10,GET,/api/uploads?type=DEPOSIT,,PM EXECUTIVE ACCOUNTANT
+API-10,GET,/api/uploads?type=EXPENSE,,PM EXECUTIVE ACCOUNTANT
+API-10,GET,/api/uploads?type=LEGACY_CONTRACT,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-10,GET,/api/uploads?type=LEGACY_PAYMENT,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-11,GET,/api/uploads/43/errors,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-12,POST,/api/batch-runs,,ADMIN
+API-13,GET,/api/batch-runs,,ADMIN
+API-14,GET,/api/batch-runs/42,,ADMIN
+API-15,GET,/api/buildings,,PM EXECUTIVE ACCOUNTANT
+API-16,GET,/api/buildings/42,,PM EXECUTIVE ACCOUNTANT
+API-17,POST,/api/buildings,,PM
+API-18,PUT,/api/buildings/42,,PM
+API-19,PATCH,/api/buildings/42/active,,PM
+API-20,GET,/api/buildings/42/stacking,,PM EXECUTIVE ACCOUNTANT
+API-21,GET,/api/buildings/42/units,,PM EXECUTIVE ACCOUNTANT
+API-22,POST,/api/buildings/42/units,,PM
+API-23,GET,/api/units/42,,PM EXECUTIVE ACCOUNTANT
+API-24,PUT,/api/units/42,,PM
+API-25,PATCH,/api/units/42/active,,PM
+API-26,GET,/api/owners,,PM EXECUTIVE ACCOUNTANT
+API-27,GET,/api/tenants,,PM EXECUTIVE ACCOUNTANT
+API-28,GET,/api/tenants/42,,PM EXECUTIVE ACCOUNTANT
+API-29,POST,/api/tenants,,PM
+API-30,PUT,/api/tenants/42,,PM
+API-31,PATCH,/api/tenants/42/active,,PM
+API-32,GET,/api/mgmt-fee-items,,PM EXECUTIVE ACCOUNTANT
+API-33,POST,/api/contracts,,PM
+API-34,GET,/api/contracts,,PM EXECUTIVE ACCOUNTANT
+API-35,GET,/api/contracts/42,,PM EXECUTIVE ACCOUNTANT
+API-36,GET,/api/contracts/expiring,,PM EXECUTIVE ACCOUNTANT
+API-37,GET,/api/invoices,,PM EXECUTIVE ACCOUNTANT
+API-38,GET,/api/invoices/42,,PM EXECUTIVE ACCOUNTANT
+API-39,POST,/api/bank-deposits/imports,,ACCOUNTANT
+API-40,GET,/api/bank-deposits,,PM EXECUTIVE ACCOUNTANT
+API-41,GET,/api/bank-deposits/42/candidates,,PM EXECUTIVE ACCOUNTANT
+API-42,POST,/api/payment-allocations,,ACCOUNTANT
+API-43,POST,/api/payment-allocations/42/cancel,,ACCOUNTANT
+API-44,GET,/api/journal-entries,,PM EXECUTIVE ACCOUNTANT
+API-45,GET,/api/journal-entries/42,,PM EXECUTIVE ACCOUNTANT
+API-46,POST,/api/expenses/imports,,ACCOUNTANT
+API-47,GET,/api/expenses,,PM EXECUTIVE ACCOUNTANT
+API-48,GET,/api/expense-categories,,PM EXECUTIVE ACCOUNTANT
+API-49,GET,/api/receivables/summary,,PM EXECUTIVE ACCOUNTANT
+API-50,GET,/api/receivables,,PM EXECUTIVE ACCOUNTANT
+API-51,GET,/api/tenants/42/transactions,,PM EXECUTIVE ACCOUNTANT
+API-52,GET,/api/noi,,PM EXECUTIVE ACCOUNTANT
+API-53,GET,/api/noi/drivers,,PM EXECUTIVE ACCOUNTANT
+API-54,GET,/api/noi/drivers/42/evidence,,PM EXECUTIVE ACCOUNTANT
+API-55,GET,/api/noi/forecast,,PM EXECUTIVE ACCOUNTANT
+API-56,GET,/api/dashboards,,PM EXECUTIVE ACCOUNTANT
+API-57,POST,/api/dashboards/42/guest-token,,PM EXECUTIVE ACCOUNTANT
+API-58,POST,/api/contracts/42/change-requests,,PM
+API-59,GET,/api/approvals,,PM EXECUTIVE ACCOUNTANT
+API-60,GET,/api/approvals/42,,PM EXECUTIVE ACCOUNTANT
+API-61,POST,/api/approvals/42/approve,,EXECUTIVE
+API-62,POST,/api/approvals/42/reject,,EXECUTIVE
+API-63,POST,/api/approvals/42/resubmit,,PM
+API-64,GET,/api/month-closes,,PM EXECUTIVE ACCOUNTANT
+API-65,GET,/api/month-closes/2026-12,,PM EXECUTIVE ACCOUNTANT
+API-66,POST,/api/month-closes/2026-12/recalculate,,ACCOUNTANT
+API-67,POST,/api/month-closes/2026-12/confirm,,ACCOUNTANT
+API-68,POST,/api/month-closes/2026-12/cancel,,ACCOUNTANT
+API-69,GET,/api/monthly-reports,,PM EXECUTIVE ACCOUNTANT
+API-70,GET,/api/monthly-reports/42,,PM EXECUTIVE ACCOUNTANT
+API-71,GET,/api/monthly-reports/42/pdf,,PM EXECUTIVE ACCOUNTANT
+API-72,POST,/api/monthly-reports,,ACCOUNTANT
+API-73,POST,/api/migrations,,ADMIN
+API-74,GET,/api/migrations,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-75,GET,/api/migrations/42,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-76,POST,/api/migrations/42/verify,,ADMIN
+API-77,POST,/api/migrations/42/confirm,,ADMIN
+API-78,POST,/api/simulations/tenant-churn,,PM EXECUTIVE ACCOUNTANT
+API-79,POST,/api/monthly-reports/42/comment-draft,,EXECUTIVE
+API-80,PUT,/api/monthly-reports/42/comment,,EXECUTIVE
+API-81,PUT,/api/home/widgets,,PM EXECUTIVE ACCOUNTANT
+API-82,PATCH,/api/notifications/read-all,,PM EXECUTIVE ACCOUNTANT ADMIN
+API-83,GET,/api/me/favorite-buildings,,PM EXECUTIVE ACCOUNTANT
+API-84,PUT,/api/me/favorite-buildings,,PM EXECUTIVE ACCOUNTANT
+API-85,POST,/api/contracts/42/file,,PM
+API-86,GET,/api/contracts/42/file,,PM EXECUTIVE ACCOUNTANT
+API-87,PATCH,/api/contracts/42/renewal-status,,PM
+API-88,GET,/api/approvers,,PM EXECUTIVE ACCOUNTANT
+API-89,POST,/api/owners,,PM
+API-90,GET,/api/owners/42,,PM EXECUTIVE ACCOUNTANT
+API-91,PUT,/api/owners/42,,PM
+API-92,GET,/api/invoices/excel,,PM EXECUTIVE ACCOUNTANT
+API-93,POST,/api/invoices/42/reissue,,ACCOUNTANT
+API-94,GET,/api/admin/home,,ADMIN
+API-95,POST,/api/buildings/42/master-leases,,PM
+API-96,GET,/api/buildings/42/master-leases,,PM EXECUTIVE ACCOUNTANT
+API-97,GET,/api/master-leases/42,,PM EXECUTIVE ACCOUNTANT
+API-98,POST,/api/master-leases/42/file,,PM
+API-99,GET,/api/master-leases/42/file,,PM EXECUTIVE ACCOUNTANT
+API-100,POST,/api/approvals/42/dismiss,,EXECUTIVE
+API-101,GET,/api/units/vacant,,PM EXECUTIVE ACCOUNTANT
