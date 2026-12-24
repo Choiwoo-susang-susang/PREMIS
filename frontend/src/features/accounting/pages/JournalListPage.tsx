@@ -3,6 +3,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import type { SubmitEvent } from 'react'
 import type { JournalEntryList, JournalFilter } from '../../../types/journal'
 import { accountOptions } from '../../../constants/accounts'
 import { formatDate } from '../../../utils/format'
@@ -39,6 +40,8 @@ export default function JournalListPage() {
   const [message, setMessage] = useState('')
 
  const [buildings, setBuildings] = useState<BuildingOption[]>([])
+ const [entryNoInput, setEntryNoInput] = useState('')
+
 
   // 화면이 처음 열릴 때 건물 목록을 한 번 받아 온다
   useEffect(() => {
@@ -80,6 +83,14 @@ export default function JournalListPage() {
   function changeFilter(change: Partial<JournalFilter>) {
     setFilter({ ...filter, page: 0, ...change })
   }
+
+
+  // [검색]을 누르면 적어 둔 전표번호로 찾는다
+  function handleSearch(event: SubmitEvent) {
+    event.preventDefault()
+    changeFilter({ entryNo: entryNoInput.trim() })
+  }
+
 
   return (
     <>
@@ -146,6 +157,22 @@ export default function JournalListPage() {
           </select>
         </label>
       </div>
+
+
+      {/* 전표번호 */}
+      <form onSubmit={handleSearch}>
+        <label>
+          전표번호{' '}
+          <input
+            value={entryNoInput}
+            placeholder="JE-202611-000028"
+            onChange={(event) => setEntryNoInput(event.target.value)}
+          />
+        </label>
+        {' '}
+        <button type="submit">검색</button>
+      </form>
+
 
 
       {message && <p role="status">{message}</p>}
