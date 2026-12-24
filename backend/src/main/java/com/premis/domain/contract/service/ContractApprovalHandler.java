@@ -3,6 +3,7 @@ package com.premis.domain.contract.service;
 
 /*
  * 1223_백종민_계약 결재의 승인·반려·기각 결과를 계약에 반영하는 서비스 추가
+ * 1224_백종민_신규 계약을 승인하면 계약을 시작하고 가상계좌번호를 주는 기능 추가
  */
 
 import java.util.List;
@@ -36,6 +37,7 @@ public class ContractApprovalHandler implements ApprovalTargetHandler {
     private final ContractChangeRequestRepository changeRequestRepository;
     private final ContractChangeMgmtItemRepository changeMgmtItemRepository;
     private final ContractConditionService contractConditionService;
+    private final VirtualAccountService virtualAccountService;
     private final AuditLogService auditLogService;
 
     public ContractApprovalHandler(ContractRepository contractRepository,
@@ -44,6 +46,7 @@ public class ContractApprovalHandler implements ApprovalTargetHandler {
                                    ContractChangeRequestRepository changeRequestRepository,
                                    ContractChangeMgmtItemRepository changeMgmtItemRepository,
                                    ContractConditionService contractConditionService,
+                                   VirtualAccountService virtualAccountService,
                                    AuditLogService auditLogService) {
         this.contractRepository = contractRepository;
         this.contractTermRepository = contractTermRepository;
@@ -51,6 +54,7 @@ public class ContractApprovalHandler implements ApprovalTargetHandler {
         this.changeRequestRepository = changeRequestRepository;
         this.changeMgmtItemRepository = changeMgmtItemRepository;
         this.contractConditionService = contractConditionService;
+        this.virtualAccountService = virtualAccountService;
         this.auditLogService = auditLogService;
     }
 
@@ -62,10 +66,12 @@ public class ContractApprovalHandler implements ApprovalTargetHandler {
     @Override
     public void onApproved(Approval approval) {
         ContractChangeRequest change = findChange(approval);
-        checkNotNew(change);
-        ContractTerm baseTerm = findBaseTerm(change);
-        saveLog(approval, change, baseTerm);
-        applyToContract(change, baseTerm);
+
+        if(change.getChangeType() == ContractChangeType.NEW) {
+            startContract(approval, change);
+        } else {
+            changeContract(approval, change);
+        }
     }
 
     @Override
@@ -83,13 +89,22 @@ public class ContractApprovalHandler implements ApprovalTargetHandler {
                 .orElseThrow(() -> new IllegalStateException("결재 " + approval.getId() + "번에 올린 계약 내용이 없습니다."));
     }
 
-    // 신규 승인은 가상계좌번호 배정과 한번에 해야해서 그때 추가할예정 / 그전엔 승인 안되게 막음
-    private void checkNotNew(ContractChangeRequest change) {
-        if(change.getChangeType() == ContractChangeType.NEW) {
-            throw new IllegalStateException("신규 계약 승인은 아직 만들지 않았습니다.");
-
-        }
+    // 신규: 첫 계약 조건을 만들고, 계약을 승인으로 바꾼 뒤 가상계좌번호를 준다.
+    private void startContract(Approval approval, ContractChangeRequest change){
+        Contract contract = findContract(approval);
+        addTerm(change, contract.getUnitId());
+        contract.changeApprovalStatus(approval.getStatus());
+        virtualAccountService.assign(contract);
     }
+
+
+    // 갱신·변경·정정: 이미 있는 계약 조건을 바꾼다. 가상계좌번호는 그대로다
+    private void changeContract(Approval approval, ContractChangeRequest change) {
+        ContractTerm baseTerm = findBaseTerm(change);
+        saveLog(approval, change, baseTerm);
+        applyToContract(change, baseTerm);
+    }
+    
     private ContractTerm findBaseTerm(ContractChangeRequest change) {
         return contractConditionService.findBaseTerm(change)
                 .orElseThrow(() -> new BusinessException(ErrorCode.CONTRACT_TERM_CHANGED));
