@@ -8,6 +8,7 @@ package com.premis.global.exception;
  * 1222_김주형_임차인 오류 코드 추가
  * 1223_백종민_결재 승인시 쓰이는 계약 오류코드 추가
  * 1223_이관용_전표 오류 코드 추가
+ * 1223_백종민_반려된 결재를 다시 올릴 때 쓰는 오류 코드 4개 추가
  */
 
 import org.springframework.http.HttpStatus;
@@ -57,8 +58,13 @@ public enum ErrorCode {
 
     // 계약 승인 반영 오류 코드
     CONTRACT_PERIOD_OVERLAP(HttpStatus.CONFLICT, "같은 호실에 기간이 겹치는 계약이 있습니다."),
-    CONTRACT_TERM_CHANGED(HttpStatus.CONFLICT, "결재를 올린 뒤 기존 계약 조건이 바뀌어 승인할 수 없습니다. 반려한 뒤 다시 올려야 합니다.");
+    CONTRACT_TERM_CHANGED(HttpStatus.CONFLICT, "결재를 올린 뒤 기존 계약 조건이 바뀌어 승인할 수 없습니다. 반려한 뒤 다시 올려야 합니다."),
 
+    // 재상신 오류 코드
+    NOT_APPROVAL_REQUESTER(HttpStatus.FORBIDDEN, "결재를 올린 사람만 다시 올릴 수 있습니다."),
+    APPROVAL_NOT_REJECTED(HttpStatus.CONFLICT, "반려된 결재만 다시 올릴 수 있습니다."),
+    APPROVAL_DISMISSED(HttpStatus.CONFLICT, "기각된 결재는 다시 올릴 수 없습니다. 새로 등록해 주세요."),
+    APPROVAL_ALREADY_RESUBMITTED(HttpStatus.CONFLICT, "이미 다시 올린 결재입니다.");
 
     private final HttpStatus status;
     private final String message;

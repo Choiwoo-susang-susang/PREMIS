@@ -5,6 +5,7 @@ package com.premis.domain.approval.entity;
 /*
  * 1221_백종민_결재 1건 (app.approval)
  * 1222_백종민_승인, 반려, 기각 처리 규칙 추가
+ * 1224_백종민_반려된 결재를 재상신 규칙 추가
  */
 
 import java.time.OffsetDateTime;
@@ -92,6 +93,21 @@ public class Approval {
         return approval;
     }
 
+    // 대상과 올린 사람은 그대로두고, 어떤 결재를 고쳐 올렸는지 번호를 남김
+    public static Approval resubmit(Approval rejected, Long assigneeId) {
+        Approval approval = submit(rejected.type, rejected.getTargetId(), rejected.requesterId, assigneeId);
+        approval.prevApprovalId = rejected.id;
+        return approval;
+    }
+
+    public Long getTargetId(){
+        return switch (type) {
+            case CONTRACT_CHANGE -> contractId;
+            case MASTER_LEASE -> masterLeaseId;
+            case REPORT -> reportId;
+        };
+    }
+
     public void approve(Long actorId) {
         decide(ApprovalStatus.APPROVED, actorId, null);
     }
@@ -103,6 +119,18 @@ public class Approval {
         decide(ApprovalStatus.DISMISSED, actorId, reason);
     }
 
+    // 올린 사람인지 -> 기각된 결재인지 -> 반려된 결재인지 순서대로 막음
+    public void checkResubmittable(Long actorId) {
+        if(!requesterId.equals(actorId)){
+            throw new BusinessException(ErrorCode.NOT_APPROVAL_REQUESTER);
+        }
+        if (status == ApprovalStatus.DISMISSED) {
+            throw new BusinessException(ErrorCode.APPROVAL_DISMISSED);
+        }
+        if (status != ApprovalStatus.REJECTED) {
+            throw new BusinessException(ErrorCode.APPROVAL_NOT_REJECTED);
+        }
+    }
 
     // 수신자인지 -> 아직 대기인지 -> 보고서가 기각인지 / 순서로 막음
     private void decide(ApprovalStatus next, Long actorId, String reason){
