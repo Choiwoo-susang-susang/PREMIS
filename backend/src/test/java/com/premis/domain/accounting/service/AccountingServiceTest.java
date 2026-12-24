@@ -91,6 +91,7 @@ public class AccountingServiceTest {
         // then
         JournalEntry entry = findFromDb(entryId);
         assertThat(entry.getInvoiceId()).isEqualTo(26L);
+        assertThat(entry.getSourceId()).isEqualTo(26L);
         assertThat(entry.getLines()).hasSize(4);
         assertLine(entry.getLines().get(0), "미수금", "4615000", "0");
         assertLine(entry.getLines().get(1), "임대수익", "0", "3710000");
@@ -142,6 +143,8 @@ public class AccountingServiceTest {
         JournalEntry entry = findFromDb(entryId);
         assertThat(entry.getEntryType()).isEqualTo(JournalEntryType.RECEIPT);
         assertThat(entry.getAllocationId()).isEqualTo(8L);
+        assertThat(entry.getSourceId()).isEqualTo(8L);
+        assertThat(entry.getEntryNo()).isEqualTo("JE-202611-%06d".formatted(entryId));
         assertThat(entry.getBuildingId()).isEqualTo(1L);
         assertThat(entry.getAccountingMonth()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(entry.getLines()).hasSize(2);
@@ -176,6 +179,7 @@ public class AccountingServiceTest {
         JournalEntry entry = findFromDb(entryId);
         assertThat(entry.getEntryType()).isEqualTo(JournalEntryType.EXPENSE);
         assertThat(entry.getExpenseEntryId()).isEqualTo(34L);
+        assertThat(entry.getSourceId()).isEqualTo(34L);
         assertThat(entry.getBuildingId()).isEqualTo(1L);
         assertThat(entry.getAccountingMonth()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(entry.getLines()).hasSize(2);
