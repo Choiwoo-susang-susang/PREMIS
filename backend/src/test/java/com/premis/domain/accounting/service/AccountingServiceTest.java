@@ -35,6 +35,8 @@ import com.premis.domain.accounting.dto.JournalEntryListResponse;
 import com.premis.domain.accounting.dto.JournalEntryResponse;
 import com.premis.domain.accounting.entity.JournalEntryStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.premis.domain.accounting.dto.JournalEntryDetailResponse;
+
 
 
 
@@ -319,6 +321,37 @@ public class AccountingServiceTest {
         assertThatThrownBy(() -> findEntries(null, "82번"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage(ErrorCode.INVALID_INPUT.getMessage());
+    }
+
+    @Test
+    @DisplayName("전표를 고르면 분개줄을 적은 순서대로 보여 준다")
+    void getsJournalEntry() {
+        // given
+        insertBuilding();
+        Long chargeId = accountingService.postCharge(charge("4615000", "3710000", "501000", "404000"));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        JournalEntryDetailResponse result = accountingService.getJournalEntry(chargeId);
+
+        // then
+        assertThat(result.entry().id()).isEqualTo(chargeId);
+        assertThat(result.entry().buildingName()).isEqualTo("가람타워");
+        assertThat(result.lines()).extracting(JournalEntryDetailResponse.Line::accountCode)
+                .containsExactly("120", "401", "402", "255");
+        assertThat(result.lines().get(0).debit()).isEqualByComparingTo("4615000");
+        assertThat(result.lines().get(1).credit()).isEqualByComparingTo("3710000");
+        assertThat(result.lines().get(2).credit()).isEqualByComparingTo("501000");
+        assertThat(result.lines().get(3).credit()).isEqualByComparingTo("404000");
+    }
+
+    @Test
+    @DisplayName("없는 전표를 고르면 찾을 수 없다고 알린다")
+    void rejectsUnknownEntry() {
+        assertThatThrownBy(() -> accountingService.getJournalEntry(999999L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(ErrorCode.JOURNAL_ENTRY_NOT_FOUND.getMessage());
     }
 
 

@@ -42,6 +42,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.premis.domain.accounting.dto.JournalEntryDetailResponse;
+
 
 @Service
 public class AccountingService {
@@ -155,6 +157,18 @@ public class AccountingService {
                 found.getTotalPages(),
                 total.debit(),
                 total.credit());
+    }
+
+    // 전표 한 건과 분개줄 조회
+    @Transactional(readOnly = true)
+    public JournalEntryDetailResponse getJournalEntry(Long entryId) {
+        List<JournalEntry> found = journalEntryRepository.findWithLines(List.of(entryId));
+        if (found.isEmpty()) {
+            throw new BusinessException(ErrorCode.JOURNAL_ENTRY_NOT_FOUND);
+        }
+
+        JournalEntryResponse summary = toResponses(found).getFirst();
+        return JournalEntryDetailResponse.of(summary, found.getFirst().getLines());
     }
 
     private List<JournalEntryResponse> toResponses(List<JournalEntry> entries) {

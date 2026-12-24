@@ -16,6 +16,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
+import com.premis.domain.accounting.dto.JournalEntryDetailResponse;
+import org.springframework.web.bind.annotation.PathVariable;
+
 
 @RestController
 public class AccountingController {
@@ -39,4 +42,10 @@ public class AccountingController {
     ){
         return ApiResponse.ok(accountingService.getJournalEntries(from, to, buildingId, entryType, status, accountCode,entryNo,page, size));
     }
+
+    @GetMapping("/api/journal-entries/{entryId}")
+    public ApiResponse<JournalEntryDetailResponse> getJournalEntry(@PathVariable Long entryId) {
+        return ApiResponse.ok(accountingService.getJournalEntry(entryId));
+    }
+
 }

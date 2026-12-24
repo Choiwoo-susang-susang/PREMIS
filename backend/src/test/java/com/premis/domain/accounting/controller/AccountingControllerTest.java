@@ -20,6 +20,9 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
+
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -61,7 +64,6 @@ public class AccountingControllerTest {
                         .param("to", "2026-11-30")
                         .param("buildingId", "1")
                         .param("entryType", "RECEIPT")
-                        .param("entryType", "RECEIPT")
                         .param("accountCode", "103"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(10))
@@ -90,5 +92,20 @@ public class AccountingControllerTest {
         mockMvc.perform(get("/api/journal-entries").with(role("ADMIN"))
                         .param("from", "2026-11-01").param("to", "2026-11-30"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("없는 전표는 404, 숫자가 아닌 전표 id는 400을 돌려준다")
+    void rejectsWrongEntryId() throws Exception {
+        // given
+        when(accountingService.getJournalEntry(999L))
+                .thenThrow(new BusinessException(ErrorCode.JOURNAL_ENTRY_NOT_FOUND));
+
+        // when & then
+        mockMvc.perform(get("/api/journal-entries/999").with(role("PM")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("해당 전표를 찾을 수 없습니다."));
+        mockMvc.perform(get("/api/journal-entries/abc").with(role("PM")))
+                .andExpect(status().isBadRequest());
     }
 }
