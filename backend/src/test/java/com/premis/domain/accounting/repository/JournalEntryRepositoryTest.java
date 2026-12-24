@@ -28,6 +28,7 @@ import jakarta.persistence.EntityManager;
 import org.hibernate.Hibernate;
 import java.math.BigDecimal;
 import java.util.List;
+import com.premis.domain.accounting.dto.JournalTotal;
 
 
 
@@ -127,5 +128,41 @@ public class JournalEntryRepositoryTest {
         assertThat(Hibernate.isInitialized(entry.getLines().getFirst().getAccount()))
                 .as("계정을 함께 가져왔는지").isTrue();
     }
+
+
+    // 계정을 저장하는 긴 코드를 줄여 주는 도우미
+    private AccountCode account(String code, String name) {
+        return accountCodeRepository.save(new AccountCode(code, name, AccountType.ASSET));
+    }
+
+    // 11월 전표 중 고른 건물과 상태만 더한다
+    private JournalTotal sum(Long buildingId, JournalEntryStatus status) {
+        return journalEntryRepository.sum(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30),
+                buildingId, null, status);
+    }
+
+    @Test
+    @DisplayName("조건에 맞는 전표의 차변 합계와 대변 합계를 구한다")
+    void sumsDebitAndCredit() {
+        // given
+        receipt.debit(account("103", "보통예금"), new BigDecimal("4749200"));
+        receipt.credit(account("120", "미수금"), new BigDecimal("4749200"));
+        expense.debit(account("819", "지급임차료"), new BigDecimal("32200000"));
+        expense.credit(account("253", "미지급금"), new BigDecimal("32200000"));
+        entityManager.flush();
+
+        // when
+        JournalTotal all = sum(null, JournalEntryStatus.POSTED);
+        JournalTotal building1 = sum(1L, JournalEntryStatus.POSTED);
+        JournalTotal cancelled = sum(null, JournalEntryStatus.CANCELLED);
+
+        // then
+        assertThat(all.debit()).isEqualByComparingTo("36949200");
+        assertThat(all.credit()).isEqualByComparingTo("36949200");
+        assertThat(building1.debit()).isEqualByComparingTo("4749200");
+        assertThat(cancelled.debit()).isEqualByComparingTo("0");
+    }
+
+
 
 }

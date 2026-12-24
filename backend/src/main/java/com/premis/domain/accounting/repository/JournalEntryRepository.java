@@ -6,6 +6,7 @@ package com.premis.domain.accounting.repository;
  */
 
 
+import com.premis.domain.accounting.dto.JournalTotal;
 import com.premis.domain.accounting.entity.JournalEntry;
 import com.premis.domain.accounting.entity.JournalEntryStatus;
 import com.premis.domain.accounting.entity.JournalEntryType;
@@ -20,14 +21,16 @@ import java.time.LocalDate;
 
 public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long> {
 
-    @Query("""
-            select e from JournalEntry e
+    String SEARCH_CONDITION = """
             where e.entryDate between :from and :to
                 and (:buildingId is null or e.buildingId = :buildingId)
                 and (:entryType is null or e.entryType = :entryType)
                 and (:status is null or e.status = :status)
-            order by e.entryDate desc, e.id desc
-            """)
+            """;
+
+    @Query("select e from JournalEntry e "
+            +  SEARCH_CONDITION +
+            " order by e.entryDate desc, e.id desc")
     Page<JournalEntry> search(@Param("from") LocalDate from,
                               @Param("to") LocalDate to,
                               @Param("buildingId") Long buildingId,
@@ -43,5 +46,14 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
             order by e.entryDate desc, e.id desc
             """)
     List<JournalEntry> findWithLines(@Param("entryIds") List<Long> entryIds);
+
+    @Query("select new com.premis.domain.accounting.dto.JournalTotal("
+            + "coalesce(sum(l.debit), 0), coalesce(sum(l.credit), 0)) "
+            + "from JournalLine l join l.entry e " + SEARCH_CONDITION)
+    JournalTotal sum(@Param("from") LocalDate from,
+                     @Param("to") LocalDate to,
+                     @Param("buildingId") Long buildingId,
+                     @Param("entryType") JournalEntryType entryType,
+                     @Param("status") JournalEntryStatus status);
 
 }
