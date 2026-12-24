@@ -4,12 +4,16 @@
 
 import { useEffect, useState } from 'react'
 import type { JournalEntryList, JournalFilter } from '../../../types/journal'
+import { formatDate } from '../../../utils/format'
 import { getJournalEntries } from '../api'
 import JournalTable from '../components/JournalTable'
 
+const today = new Date()
+
+// 처음에는 이번 달 1일부터 말일까지 조회한다
 const initialFilter: JournalFilter = {
-  from: '2026-11-01',
-  to: '2026-11-30',
+  from: formatDate(new Date(today.getFullYear(), today.getMonth(), 1)),
+  to: formatDate(new Date(today.getFullYear(), today.getMonth() + 1, 0)),
   buildingId: '',
   entryType: '',
   accountCode: '',
@@ -17,21 +21,90 @@ const initialFilter: JournalFilter = {
   page: 0,
 }
 
+// 종류 버튼
+const typeButtons: { value: JournalFilter['entryType']; label: string }[] = [
+  { value: '', label: '전체' },
+  { value: 'CHARGE', label: '청구' },
+  { value: 'RECEIPT', label: '입금' },
+  { value: 'EXPENSE', label: '운영비' },
+]
+
 export default function JournalListPage() {
+  const [filter, setFilter] = useState(initialFilter) 
   const [list, setList] = useState<JournalEntryList | null>(null)
   const [message, setMessage] = useState('')
 
-  // 화면이 처음 열릴 때 전표를 조회한다
+  // 검색 조건이 바뀔 때마다 전표를 다시 조회한다
   useEffect(() => {
-    getJournalEntries(initialFilter)
-      .then((result) => setList(result))
-      .catch((error: Error) => setMessage(error.message))
-  }, [])
+    if (!filter.from || !filter.to || filter.from > filter.to) {
+      setList(null)
+      setMessage('조회 기간을 확인해 주세요.')
+      return
+    }
+
+    // 조건을 빠르게 바꾸면 먼저 보낸 요청의 늦은 답은 버린다
+    let ignore = false
+    setMessage('')
+
+    getJournalEntries(filter)
+      .then((result) => {
+        if (!ignore) setList(result)
+      })
+      .catch((error: Error) => {
+        if (!ignore) {
+          setList(null)
+          setMessage(error.message)
+        }
+      })
+
+    return () => {
+      ignore = true
+    }
+  }, [filter])
+
+  // 조건을 바꾸면 첫 페이지부터 다시 본다
+  function changeFilter(change: Partial<JournalFilter>) {
+    setFilter({ ...filter, page: 0, ...change })
+  }
 
   return (
     <>
       <h2>전표</h2>
+
+      {/* 종류 */}
+      <div>
+        {typeButtons.map((button) => (
+          <button
+            key={button.label}
+            type="button"
+            disabled={filter.entryType === button.value}
+            onClick={() => changeFilter({ entryType: button.value })}
+          >
+            {button.label}
+          </button>
+        ))}
+      </div>
+
+      {/* 기간 */}
+      <div>
+        기간{' '}
+        <input
+          type="date"
+          aria-label="시작일"
+          value={filter.from}
+          onChange={(event) => changeFilter({ from: event.target.value })}
+        />
+        {' ~ '}
+        <input
+          type="date"
+          aria-label="종료일"
+          value={filter.to}
+          onChange={(event) => changeFilter({ to: event.target.value })}
+        />
+      </div>
+
       {message && <p role="status">{message}</p>}
+      {list && <p>{list.totalElements}건</p>}
       {list && list.content.length === 0 && <p>조회 결과 없음</p>}
       {list && list.content.length > 0 && <JournalTable entries={list.content} />}
     </>
