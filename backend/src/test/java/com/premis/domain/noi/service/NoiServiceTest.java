@@ -6,6 +6,8 @@ package com.premis.domain.noi.service;
  */
 
 import com.premis.domain.building.repository.BuildingRepository;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import com.premis.domain.noi.entity.MonthClose;
@@ -342,8 +344,8 @@ public class NoiServiceTest {
         var endMonth = LocalDate.of(2026, 1, 1);
 
         assertThatThrownBy(() -> noiService.getBuildingMonthKpis(buildingId, startMonth, endMonth))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("시작 월은 종료 월보다 늦을 수 없습니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_MONTH_RANGE));
+
         verifyNoInteractions(buildingMonthKpiRepository);
 
     }
@@ -630,7 +632,7 @@ public class NoiServiceTest {
 
         // when & then
         assertThatThrownBy(() -> noiService.getKpis(null, fromMonth, toMonth))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_MONTH_RANGE));
         verifyNoInteractions(buildingMonthKpiRepository);
     }
 
@@ -1397,8 +1399,8 @@ public class NoiServiceTest {
         mockMonthClose(input.month(), MonthCloseStatus.LOCKED);
 
         assertThatThrownBy(() -> noiService.saveMonthlyKpi(input))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("마감이 확정된 월은 변경할 수 없습니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_LOCKED));
+
 
         verifyNoInteractions(buildingMonthKpiRepository);
     }
@@ -1410,8 +1412,8 @@ public class NoiServiceTest {
         mockMonthClose(input.month(), MonthCloseStatus.LOCKED);
 
         assertThatThrownBy(() -> noiService.recalculateMonthlyKpi(input))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("마감이 확정된 월은 변경할 수 없습니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_LOCKED));
+
 
         verifyNoInteractions(buildingMonthKpiRepository);
     }
@@ -1422,8 +1424,8 @@ public class NoiServiceTest {
         mockMonthClose(monthStart, MonthCloseStatus.LOCKED);
 
         assertThatThrownBy(() -> noiService.aggregateAndSaveAllMonthlyKpis(targetMonth))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("마감이 확정된 월은 변경할 수 없습니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_LOCKED));
+
 
         verifyNoInteractions(buildingRepository, monthlyKpiAggregationRepository, buildingMonthKpiRepository);
     }
@@ -1494,8 +1496,8 @@ public class NoiServiceTest {
         when(buildingMonthKpiRepository.existsByBuildingIdAndMonth(2L, month)).thenReturn(false);
 
         assertThatThrownBy(() -> noiService.confirmMonthClose(targetMonth, 10L))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("KPI가 계산되지 않은 건물이 있습니다. buildingIds=[2]");
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.KPI_NOT_CALCULATED));
+
 
         verify(monthClose, never()).confirm(any());
     }
@@ -1507,8 +1509,8 @@ public class NoiServiceTest {
         when(monthCloseRepository.findById(targetMonth.atDay(1))).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> noiService.confirmMonthClose(targetMonth, 10L))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("마감 정보가 없는 월입니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_NOT_FOUND));
+
 
         verifyNoInteractions(buildingRepository, buildingMonthKpiRepository);
     }
@@ -1537,8 +1539,8 @@ public class NoiServiceTest {
 
         // When & Then
         assertThatThrownBy(()->noiService.cancelMonthClose(targetMonth))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("마감 정보가 없는 월입니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_NOT_FOUND));
+
         verify(monthCloseRepository).findById(monthStart);
         verify(monthClose, never()).cancel();
         verify(monthCloseRepository, never()).save(any());
@@ -1550,13 +1552,13 @@ public class NoiServiceTest {
         // Given
         when(monthCloseRepository.findById(monthStart))
                 .thenReturn(Optional.of(monthClose));
-        doThrow(new IllegalStateException("마감이 확정되지 않은 월은 취소할 수 없습니다."))
+        doThrow(new BusinessException(ErrorCode.MONTH_NOT_LOCKED))
                 .when(monthClose).cancel();
 
         // When & Then
         assertThatThrownBy(()->noiService.cancelMonthClose(targetMonth))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("마감이 확정되지 않은 월은 취소할 수 없습니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_NOT_LOCKED));
         verify(monthCloseRepository).findById(monthStart);
         verify(monthClose).cancel();
         verify(monthCloseRepository, never()).save(any());
@@ -1581,8 +1583,8 @@ public class NoiServiceTest {
         when(monthCloseRepository.findById(targetMonth.atDay(1))).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> noiService.getMonthClose(targetMonth))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("마감 정보가 없는 월입니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_NOT_FOUND));
+
 
         verifyNoInteractions(buildingRepository, buildingMonthKpiRepository);
     }

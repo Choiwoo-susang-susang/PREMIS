@@ -1,6 +1,8 @@
 package com.premis.domain.noi.entity;
 
 import com.premis.global.common.BaseEntity;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -41,7 +43,7 @@ public class MonthClose extends BaseEntity {
     // 월마감을 확정하고 확정자와 확정일시를 기록한다.
     public void confirm(Long userId) {
         if (this.status ==MonthCloseStatus.LOCKED){
-            throw new IllegalStateException("이미 마감되어 있습니다.");
+            throw new BusinessException(ErrorCode.MONTH_ALREADY_LOCKED);
         }
         this.status = MonthCloseStatus.LOCKED;
         this.closedBy = userId;
@@ -51,7 +53,7 @@ public class MonthClose extends BaseEntity {
     // 확정된 월마감을 취소하고 확정자와 확정일시를 지운다.
     public void cancel() {
         if (this.status !=MonthCloseStatus.LOCKED){
-            throw new IllegalStateException("마감이 확정되지 않은 월은 취소할 수 없습니다.");
+            throw new BusinessException(ErrorCode.MONTH_NOT_LOCKED);
         }
         this.status = MonthCloseStatus.OPEN;
         this.closedBy = null;
