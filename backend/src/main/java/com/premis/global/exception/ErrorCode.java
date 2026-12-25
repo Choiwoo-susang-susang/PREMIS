@@ -9,6 +9,7 @@ package com.premis.global.exception;
  * 1223_백종민_결재 승인시 쓰이는 계약 오류코드 추가
  * 1223_이관용_전표 오류 코드 추가
  * 1223_백종민_반려된 결재를 다시 올릴 때 쓰는 오류 코드 4개 추가
+ * 1225_백종민_알림함 관련 오류코드 추가
  */
 
 import org.springframework.http.HttpStatus;
@@ -78,7 +79,11 @@ public enum ErrorCode {
     NOT_APPROVAL_REQUESTER(HttpStatus.FORBIDDEN, "결재를 올린 사람만 다시 올릴 수 있습니다."),
     APPROVAL_NOT_REJECTED(HttpStatus.CONFLICT, "반려된 결재만 다시 올릴 수 있습니다."),
     APPROVAL_DISMISSED(HttpStatus.CONFLICT, "기각된 결재는 다시 올릴 수 없습니다. 새로 등록해 주세요."),
-    APPROVAL_ALREADY_RESUBMITTED(HttpStatus.CONFLICT, "이미 다시 올린 결재입니다.");
+    APPROVAL_ALREADY_RESUBMITTED(HttpStatus.CONFLICT, "이미 다시 올린 결재입니다."),
+
+    // 알림 오류 코드
+    NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
+    NOT_NOTIFICATION_RECIPIENT(HttpStatus.FORBIDDEN, "본인이 받은 알림만 읽음으로 바꿀 수 있습니다.");
 
     private final HttpStatus status;
     private final String message;
