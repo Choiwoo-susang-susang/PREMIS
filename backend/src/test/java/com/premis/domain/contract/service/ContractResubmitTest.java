@@ -3,6 +3,7 @@ package com.premis.domain.contract.service;
 /*
  * 1224_백종민_반려된 계약 결재를 고쳐 올리고 승인하면 계약이 바뀌는지 테스트 추가
  * 1224_백종민_승인할 때 쓰는 가상계좌번호 서비스 연결 추가
+ * 1225_백종민_결재를 올리고 처리할 때 쓰는 알림 서비스 연결 추가
  */
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,11 +31,13 @@ import com.premis.domain.approval.dto.ApprovalDetailResponse;
 import com.premis.domain.approval.dto.ApprovalEventResponse;
 import com.premis.domain.approval.entity.ApprovalAction;
 import com.premis.domain.approval.entity.ApprovalStatus;
+import com.premis.domain.approval.service.ApprovalNotifier;
 import com.premis.domain.approval.service.ApprovalResubmitService;
 import com.premis.domain.approval.service.ApprovalService;
 import com.premis.domain.approval.service.ApprovalSubmitService;
 import com.premis.domain.contract.dto.ContractChangeSubmitRequest;
 import com.premis.domain.contract.dto.ContractCondition;
+import com.premis.domain.notification.service.NotificationService;
 import com.premis.global.audit.AuditLogService;
 import com.premis.global.common.RequestBodyReader;
 import com.premis.global.config.JpaAuditingConfig;
@@ -52,6 +55,7 @@ import tools.jackson.databind.ObjectMapper;
 @ImportAutoConfiguration({JacksonAutoConfiguration.class, ValidationAutoConfiguration.class})
 @Import({JpaAuditingConfig.class, AuditLogService.class, RequestBodyReader.class,
         ApprovalService.class, ApprovalSubmitService.class, ApprovalResubmitService.class,
+        ApprovalNotifier.class, NotificationService.class,
         ContractChangeService.class, ContractConditionService.class, VirtualAccountService.class,
         ContractApprovalHandler.class, ContractApprovalReader.class, ContractApprovalResubmitter.class})
 class ContractResubmitTest {

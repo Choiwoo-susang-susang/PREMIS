@@ -2,6 +2,7 @@ package com.premis.domain.contract.service;
 
 /*
  * 1223_김주형_계약 등록이 저장되는 값과 막는 조건 테스트 생성
+ * 1225_백종민_결재를 올릴 때 쓰는 알림 서비스 연결 추가
  */
 
 import com.premis.domain.approval.entity.Approval;
@@ -9,6 +10,7 @@ import com.premis.domain.approval.entity.ApprovalAction;
 import com.premis.domain.approval.entity.ApprovalEvent;
 import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.approval.repository.ApprovalEventRepository;
+import com.premis.domain.approval.service.ApprovalNotifier;
 import com.premis.domain.approval.service.ApprovalSubmitService;
 import com.premis.domain.contract.dto.ContractCreateRequest;
 import com.premis.domain.contract.dto.ContractCreateResponse;
@@ -22,6 +24,7 @@ import com.premis.domain.contract.entity.ContractSource;
 import com.premis.domain.contract.repository.ContractChangeMgmtItemRepository;
 import com.premis.domain.contract.repository.ContractChangeRequestRepository;
 import com.premis.domain.contract.repository.ContractRepository;
+import com.premis.domain.notification.service.NotificationService;
 import com.premis.domain.user.entity.UserAccount;
 import com.premis.global.config.JpaAuditingConfig;
 import com.premis.global.exception.BusinessException;
@@ -52,7 +55,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 })
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Import({JpaAuditingConfig.class, ContractService.class, ApprovalSubmitService.class})
+@Import({JpaAuditingConfig.class, ContractService.class, ApprovalSubmitService.class,
+        ApprovalNotifier.class, NotificationService.class})
 class ContractCreateTest {
 
     private static final LocalDate START = LocalDate.of(2027, 1, 1);

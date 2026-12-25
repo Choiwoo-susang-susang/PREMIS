@@ -3,6 +3,7 @@ package com.premis.domain.approval.service;
 /*
  * 1223_백종민_계약·마스터리스·보고서 결재를 올리는 공통 서비스 추가
  * 1224_백종민_반려된 결재를 찾아 다시올리는 기능 추가
+ * 1225_백종민_결재를 올리면 수신자에게 알림 보내기 추가
  */
 
 import org.springframework.security.access.AccessDeniedException;
@@ -29,11 +30,15 @@ public class ApprovalSubmitService {
     private final ApprovalRepository approvalRepository;
     private final ApprovalEventRepository approvalEventRepository;
     private final UserAccountRepository userAccountRepository;
+    private final ApprovalNotifier approvalNotifier;
 
-    public ApprovalSubmitService(ApprovalRepository approvalRepository, ApprovalEventRepository approvalEventRepository, UserAccountRepository userAccountRepository){
+
+    public ApprovalSubmitService(ApprovalRepository approvalRepository, ApprovalEventRepository approvalEventRepository, UserAccountRepository userAccountRepository, ApprovalNotifier approvalNotifier){
         this.approvalRepository = approvalRepository;
         this.approvalEventRepository = approvalEventRepository;
         this.userAccountRepository = userAccountRepository;
+        this.approvalNotifier = approvalNotifier;
+
 
     }
 
@@ -93,10 +98,11 @@ public class ApprovalSubmitService {
             case REPORT -> approvalRepository.existsByReportIdAndStatus(targetId, ApprovalStatus.PENDING);
         };
     }
-    // 결재와 함께 누가 올렸는지 이력을 남긴다
+    // 결재와 함께 누가 올렸는지 이력을 남기고 수신자에게 알림
     private Approval save(Approval approval, ApprovalAction action) {
         Approval saved = approvalRepository.save(approval);
         approvalEventRepository.save(ApprovalEvent.of(saved.getId(), saved.getRequesterId(), action, null));
+        approvalNotifier.notifyRequested(saved);
         return saved;
     }
 

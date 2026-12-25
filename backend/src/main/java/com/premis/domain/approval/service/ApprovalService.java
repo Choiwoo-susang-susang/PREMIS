@@ -4,6 +4,7 @@ package com.premis.domain.approval.service;
  * 1221_백종민_결재함 목록과 결재 수신자 후보 조회
  * 1222_백종민_결재 상세 조회, 승인·반려·기각 공통 처리 추가
  * 1223_백종민_목록과 상세에 결재 대상 정보를 붙이는 조회 추가
+ * 1225_백종민_승인,반려,기각하면 올린 사람에게 알림 보내기 추가
  */
 
 import java.util.HashMap;
@@ -55,6 +56,7 @@ public class ApprovalService {
     private final ApprovalRepository approvalRepository;
     private final ApprovalEventRepository approvalEventRepository;
     private final UserAccountRepository userAccountRepository;
+    private final ApprovalNotifier approvalNotifier;
     private final Map<ApprovalType, ApprovalTargetHandler> handlers;
     private final Map<ApprovalType, ApprovalTargetReader> readers;
 
@@ -62,11 +64,13 @@ public class ApprovalService {
     public ApprovalService(ApprovalRepository approvalRepository,
                            ApprovalEventRepository approvalEventRepository,
                            UserAccountRepository userAccountRepository,
+                           ApprovalNotifier approvalNotifier,
                            List<ApprovalTargetHandler> handlers,
                            List<ApprovalTargetReader> readers) {
         this.approvalRepository = approvalRepository;
         this.approvalEventRepository = approvalEventRepository;
         this.userAccountRepository = userAccountRepository;
+        this.approvalNotifier = approvalNotifier;
         this.handlers = handlers.stream()
                 .collect(Collectors.toMap(ApprovalTargetHandler::type, Function.identity()));
         this.readers = readers.stream()
@@ -102,7 +106,7 @@ public class ApprovalService {
         approval.approve(actorId);
         saveEvent(approval, actorId, ApprovalAction.APPROVE, comment);
         applyToTarget(approval, handler -> handler.onApproved(approval));
-        return toDetail(approval);
+        return notifyResult(approval);
     }
 
     @Transactional
@@ -112,7 +116,7 @@ public class ApprovalService {
         approval.reject(actorId, reason.trim());
         saveEvent(approval, actorId, ApprovalAction.REJECT, reason);
         applyToTarget(approval, handler -> handler.onRejected(approval));
-        return toDetail(approval);
+        return notifyResult(approval);
     }
 
     @Transactional
@@ -122,7 +126,7 @@ public class ApprovalService {
         approval.dismiss(actorId, reason.trim());
         saveEvent(approval, actorId, ApprovalAction.DISMISS, reason);
         applyToTarget(approval, handler -> handler.onDismissed(approval));
-        return toDetail(approval);
+        return notifyResult(approval);
     }
 
 
@@ -183,6 +187,13 @@ public class ApprovalService {
                         Collectors.mapping(Approval::getId, Collectors.toList())))
                 .forEach((type, ids) -> targets.putAll(readers.get(type).findSummaries(ids)));
         return targets;
+    }
+
+    // 올린 사람에게 처리 결과를 알리고, 화면에 돌려줄 상세를 만든다
+    private ApprovalDetailResponse notifyResult(Approval approval) {
+        ApprovalDetailResponse detail = toDetail(approval);
+        approvalNotifier.notifyDecided(approval, detail.targetName());
+        return detail;
     }
 
     private ApprovalTargetChange findChange(Approval approval) {

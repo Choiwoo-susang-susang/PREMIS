@@ -2,15 +2,18 @@ package com.premis.domain.masterlease.service;
 
 /*
  * 1224_김주형_마스터리스 등록이 저장되는 값과 막는 조건 테스트 생성
+ * 1225_백종민_결재를 올릴 때 쓰는 알림 서비스 연결 추가
  */
 
 import com.premis.domain.approval.entity.Approval;
 import com.premis.domain.approval.entity.ApprovalStatus;
+import com.premis.domain.approval.service.ApprovalNotifier;
 import com.premis.domain.approval.service.ApprovalSubmitService;
 import com.premis.domain.masterlease.dto.MasterLeaseCreateRequest;
 import com.premis.domain.masterlease.dto.MasterLeaseCreateResponse;
 import com.premis.domain.masterlease.entity.MasterLease;
 import com.premis.domain.masterlease.repository.MasterLeaseRepository;
+import com.premis.domain.notification.service.NotificationService;
 import com.premis.domain.user.entity.UserAccount;
 import com.premis.global.config.JpaAuditingConfig;
 import com.premis.global.exception.BusinessException;
@@ -40,7 +43,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 })
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Import({JpaAuditingConfig.class, ApprovalSubmitService.class, MasterLeaseService.class})
+@Import({JpaAuditingConfig.class, ApprovalSubmitService.class, MasterLeaseService.class,
+        ApprovalNotifier.class, NotificationService.class})
 class MasterLeaseServiceTest {
 
     // 오늘이 항상 기간 안에 들도록 작년 1월 1일부터 3년으로 둔다
