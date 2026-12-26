@@ -180,6 +180,40 @@ public class NoiServiceTest {
         assertThat(result).isEqualTo(expected);
     }
 
+
+    // 평범한 값, 반올림, 100% 초과를 검증한다.
+    @ParameterizedTest
+    @CsvSource({
+            "70000000, 10000000, 100000000, 80.00",
+            "20000000, 0, 30000000, 66.67",
+            "90000000, 20000000, 100000000, 110.00"
+    })
+    void calculatesBreakevenOccupancyByAmounts (
+            BigDecimal leasePayment,
+            BigDecimal operatingExpense,
+            BigDecimal fullOccupancyIncome,
+            BigDecimal expected)
+    {
+        var result = noiService.calculateBreakevenOccupancy(leasePayment, operatingExpense, fullOccupancyIncome);
+        assertThat(result).isEqualTo(expected);
+    }
+
+    // 만실 수입이 0이거나 임대인 지급액을 모르면 null을 반환한다.
+    @ParameterizedTest
+    @CsvSource({
+            "70000000, 10000000, 0",
+            ", 10000000, 100000000"
+    })
+    void returnsNullBreakevenOccupancyWhenAmountIsUnknown(
+            BigDecimal leasePayment,
+            BigDecimal operatingExpense,
+            BigDecimal fullOccupancyIncome
+    )
+    {
+        var result = noiService.calculateBreakevenOccupancy(leasePayment, operatingExpense, fullOccupancyIncome);
+        assertThat(result).isNull();
+    }
+
     // 전체 호실 수가 양수가 아니거나 공실 수가 유효 범위를 벗어나면 예외가 발생한다.
     @ParameterizedTest
     @CsvSource({"0, 0", "-1, 0", "10, -1", "10, 11"})
@@ -1588,4 +1622,6 @@ public class NoiServiceTest {
 
         verifyNoInteractions(buildingRepository, buildingMonthKpiRepository);
     }
+
+
 }

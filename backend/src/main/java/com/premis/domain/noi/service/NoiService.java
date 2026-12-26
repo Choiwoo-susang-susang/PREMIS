@@ -65,7 +65,25 @@ public class NoiService {
             throw new IllegalArgumentException("공실 수는 0 이상 전체 호실 수 이하여야 합니다.");
         }
 
-        return BigDecimal.valueOf(vacantUnits).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(totalUnits), 2, RoundingMode.HALF_UP);
+        return BigDecimal.valueOf(vacantUnits)
+                .multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(totalUnits), 2, RoundingMode.HALF_UP);
+    }
+
+    // 손익분기 입주율은 임대인 지급액과 운영비를 충당하는 데 필요한 수입이 만실 수입에서 차지하는 비율이다.
+    // 지급액이나 만실 수입을 알 수 없으면 null을 반환하고, 만실이어도 적자인 건물은 100%를 넘을 수 있다.
+    public BigDecimal calculateBreakevenOccupancy(BigDecimal leasePayment, BigDecimal operatingExpense, BigDecimal fullOccupancyIncome) {
+        if (leasePayment == null) {
+            return null;
+        }
+        if (fullOccupancyIncome.compareTo(BigDecimal.ZERO)<=0){
+            return null;
+        }
+        return leasePayment
+                .add(operatingExpense)
+                .multiply(BigDecimal.valueOf(100))
+                .divide(fullOccupancyIncome, 2, RoundingMode.HALF_UP);
+
     }
 
     // 점유율은 면적 기준이므로 호실 수로 계산한 공실률과 더해도 100%가 아닐 수 있다.
@@ -123,12 +141,14 @@ public class NoiService {
         return toNoiResponse(getBuildingMonthKpi(buildingId, month));
     }
 
+    // 저장된 KPI에 공실률을 계산해 더한 응답 DTO로 변환한다.
     private NoiResponse toNoiResponse(BuildingMonthKpi kpi) {
         var vacancyRate = calculateVacancyRate(kpi.getTotalUnits(), kpi.getVacantUnits());
         return NoiResponse.from(kpi, vacancyRate);
     }
 
 
+    // 기간 내 월별 KPI를 조회한다. 건물 ID가 없으면 전체 건물을 조회한다.
     @Transactional(readOnly = true)
     public List<NoiResponse> getKpis(Long buildingId, YearMonth fromMonth, YearMonth toMonth) {
         var startMonth = fromMonth.atDay(1);
@@ -147,11 +167,13 @@ public class NoiService {
         return kpis.stream().map(this::toNoiResponse).toList();
     }
 
+    // 집계 입력값으로 저장 전의 KPI를 만든다. NOI에는 기타수입을 더하고 전월 비교 정보는 저장할 때 채운다.
     public BuildingMonthKpi createMonthlyKpi(MonthlyKpiInput input) {
         var noi = calculateNoi(input.rentIncome(), input.mgmtIncome(), input.operatingExpense());
         return BuildingMonthKpi.builder().buildingId(input.buildingId()).month(input.month()).rentIncome(input.rentIncome()).mgmtIncome(input.mgmtIncome()).otherIncome(input.otherIncome()).operatingExpense(input.operatingExpense()).noi(noi.add(input.otherIncome())).totalUnits(input.totalUnits()).vacantUnits(input.vacantUnits()).expenseRegistered(input.expenseRegistered()).leasePayment(input.leasePayment()).masterLeaseRegistered(input.masterLeaseRegistered()).comparable(false).noiChange(null).build();
     }
 
+    // 월별 KPI를 신규 저장한다. 마감된 월이거나 이미 저장된 건물·월이면 예외가 발생한다.
     @Transactional
     public BuildingMonthKpi saveMonthlyKpi(MonthlyKpiInput input) {
         // 저장전에 중복데이터 존재 여부 확인 검증
@@ -168,6 +190,7 @@ public class NoiService {
         return buildingMonthKpiRepository.save(kpi);
     }
 
+    // 저장된 월별 KPI를 새 입력값으로 다시 계산한다. 변경 내용은 트랜잭션 종료 시 변경 감지로 저장된다.
     @Transactional
     public BuildingMonthKpi recalculateMonthlyKpi(MonthlyKpiInput input) {
         var buildingId = input.buildingId();
@@ -187,6 +210,7 @@ public class NoiService {
         return kpi;
     }
 
+    // 건물 한 곳의 월별 수입, 운영비, 임대인 지급액과 호실 현황을 집계한다. 공실은 월말일 기준으로 센다.
     public MonthlyKpiInput aggregateMonthlyKpi(
             Long buildingId,
             YearMonth targetMonth
@@ -215,6 +239,7 @@ public class NoiService {
         );
     }
 
+    // 건물 한 곳의 월별 KPI를 집계해 신규 저장한다.
     @Transactional
     public BuildingMonthKpi aggregateAndSaveMonthlyKpi(
             Long buildingId,
@@ -224,6 +249,7 @@ public class NoiService {
         return saveMonthlyKpi(input);
     }
 
+    // 건물 한 곳의 월별 KPI를 다시 집계해 저장된 값을 갱신한다.
     @Transactional
     public BuildingMonthKpi aggregateAndRecalculateMonthlyKpi(
             Long buildingId,
@@ -271,6 +297,7 @@ public class NoiService {
                 .toList();
     }
 
+    // 해당 건물·월의 KPI가 있으면 재계산하고 없으면 신규 저장한다.
     private BuildingMonthKpi saveOrRecalculateMonthlyKpi(
             MonthlyKpiInput input
     ) {
@@ -330,6 +357,7 @@ public class NoiService {
         return monthClose;
     }
 
+    // 해당 월의 마감 정보를 조회한다. 자료가 없으면 예외가 발생한다.
     @Transactional(readOnly = true)
     public MonthClose getMonthClose(YearMonth targetMonth) {
         var month = targetMonth.atDay(1);

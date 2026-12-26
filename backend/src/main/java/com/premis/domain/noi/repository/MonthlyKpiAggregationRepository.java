@@ -75,6 +75,17 @@ public interface MonthlyKpiAggregationRepository
             @Param("buildingId") Long buildingId
     );
 
+    // 만실 수입은 활성 호실 전체의 목표 임대료 합계다. 호실이 없으면 0원이다.
+    @Query(value = """
+            SELECT coalesce(sum(u.target_rent), 0)
+            from app.unit u
+            where u.building_id = :buildingId
+            AND u.is_active = true
+            """, nativeQuery = true)
+    BigDecimal findFullOccupancyIncome(
+            @Param("buildingId") Long buildingId
+    );
+
     // 현재 활성 호실 중 기준일에 유효한 승인 계약이 없는 호실을 센다.
     @Query(value = """
             SELECT COUNT(*)
@@ -94,6 +105,39 @@ public interface MonthlyKpiAggregationRepository
     Long countVacantUnits(
             @Param("buildingId") Long buildingId,
             @Param("baseDate") LocalDate baseDate
+    );
+
+    // 공실 손실은 기준일에 비어 있는 호실의 목표 임대료 합계다. 공실 기준은 countVacantUnits와 같다.
+    @Query(value = """
+            SELECT coalesce(sum(u.target_rent),0)
+            FROM app.unit u
+            WHERE u.building_id = :buildingId
+              AND u.is_active = true
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM app.contract_term ct
+                  JOIN app.contract c ON c.id = ct.contract_id
+                  WHERE ct.unit_id = u.id
+                    AND c.approval_status = 'APPROVED'
+                    AND ct.start_date <= :baseDate
+                    AND (ct.end_date >= :baseDate OR ct.end_date IS NULL)
+              )
+            """, nativeQuery = true)
+    BigDecimal findVacancyLoss(
+            @Param("buildingId") Long buildingId,
+            @Param("baseDate") LocalDate baseDate
+    );
+
+    // 활성 호실 중 목표 임대료를 입력하지 않은(0원) 호실을 센다.
+    @Query(value = """
+            SELECT COUNT(*)
+            FROM app.unit u
+            WHERE u.building_id = :buildingId
+              AND u.is_active = true
+              AND u.target_rent = 0
+            """, nativeQuery = true)
+    Long countTargetMissingUnits(
+            @Param("buildingId") Long buildingId
     );
 
     @Query(value = """
