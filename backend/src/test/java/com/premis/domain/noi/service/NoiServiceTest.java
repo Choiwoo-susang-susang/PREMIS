@@ -773,7 +773,8 @@ public class NoiServiceTest {
                 1L, LocalDate.of(2026, 1, 1),
                 BigDecimal.valueOf(10_000_000), BigDecimal.valueOf(2_000_000),
                 BigDecimal.valueOf(500_000), BigDecimal.valueOf(3_000_000),
-                10, 2, true, BigDecimal.valueOf(7_000_000), true
+                10, 2, true, BigDecimal.valueOf(7_000_000), true,
+                BigDecimal.valueOf(15_000_000), BigDecimal.valueOf(2_000_000), 1
         );
     }
 

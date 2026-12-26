@@ -169,8 +169,29 @@ public class NoiService {
 
     // 집계 입력값으로 저장 전의 KPI를 만든다. NOI에는 기타수입을 더하고 전월 비교 정보는 저장할 때 채운다.
     public BuildingMonthKpi createMonthlyKpi(MonthlyKpiInput input) {
-        var noi = calculateNoi(input.rentIncome(), input.mgmtIncome(), input.operatingExpense());
-        return BuildingMonthKpi.builder().buildingId(input.buildingId()).month(input.month()).rentIncome(input.rentIncome()).mgmtIncome(input.mgmtIncome()).otherIncome(input.otherIncome()).operatingExpense(input.operatingExpense()).noi(noi.add(input.otherIncome())).totalUnits(input.totalUnits()).vacantUnits(input.vacantUnits()).expenseRegistered(input.expenseRegistered()).leasePayment(input.leasePayment()).masterLeaseRegistered(input.masterLeaseRegistered()).comparable(false).noiChange(null).build();
+        var noi = calculateNoi(
+                input.rentIncome(),
+                input.mgmtIncome(),
+                input.operatingExpense()
+                );
+        return BuildingMonthKpi.builder()
+                .buildingId(input.buildingId())
+                .month(input.month())
+                .rentIncome(input.rentIncome())
+                .mgmtIncome(input.mgmtIncome())
+                .otherIncome(input.otherIncome())
+                .operatingExpense(input.operatingExpense())
+                .noi(noi.add(input.otherIncome()))
+                .totalUnits(input.totalUnits())
+                .vacantUnits(input.vacantUnits())
+                .expenseRegistered(input.expenseRegistered())
+                .leasePayment(input.leasePayment())
+                .masterLeaseRegistered(input.masterLeaseRegistered())
+                .fullOccupancyIncome(input.fullOccupancyIncome())
+                .vacancyLoss(input.vacancyLoss())
+                .targetMissingUnits(input.targetMissingUnits())
+                .comparable(false)
+                .noiChange(null).build();
     }
 
     // 월별 KPI를 신규 저장한다. 마감된 월이거나 이미 저장된 건물·월이면 예외가 발생한다.
@@ -224,6 +245,9 @@ public class NoiService {
         var vacantUnits = monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd);
         var expenseRegistered = monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart);
         var masterLeaseRegistered = monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart);
+        var fullOccupancyIncome = monthlyKpiAggregationRepository.findFullOccupancyIncome(buildingId);
+        var vacancyLoss = monthlyKpiAggregationRepository.findVacancyLoss(buildingId, monthEnd);
+        var targetMissingUnits = monthlyKpiAggregationRepository.countTargetMissingUnits(buildingId);
         return new MonthlyKpiInput(
                 buildingId,
                 monthStart,
@@ -235,7 +259,10 @@ public class NoiService {
                 Math.toIntExact(vacantUnits),
                 expenseRegistered,
                 leasePayment,
-                masterLeaseRegistered
+                masterLeaseRegistered,
+                fullOccupancyIncome,
+                vacancyLoss,
+                Math.toIntExact(targetMissingUnits)
         );
     }
 

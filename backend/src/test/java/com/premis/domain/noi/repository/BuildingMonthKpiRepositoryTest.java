@@ -171,7 +171,8 @@ class BuildingMonthKpiRepositoryTest {
         var input = new MonthlyKpiInput(
                 3L, JANUARY, BigDecimal.valueOf(1000), BigDecimal.valueOf(200),
                 BigDecimal.valueOf(50), BigDecimal.valueOf(300),
-                10, 2, true, BigDecimal.valueOf(700), true
+                10, 2, true, BigDecimal.valueOf(700), true,
+                BigDecimal.valueOf(1500), BigDecimal.valueOf(300), 1
         );
         noiService.recalculateMonthlyKpi(input);
         entityManager.flush();

@@ -14,6 +14,9 @@ public record MonthlyKpiInput(
         Integer vacantUnits,
         Boolean expenseRegistered,
         BigDecimal leasePayment,
-        Boolean masterLeaseRegistered
+        Boolean masterLeaseRegistered,
+        BigDecimal fullOccupancyIncome,
+        BigDecimal vacancyLoss,
+        Integer targetMissingUnits
 ) {
 }

@@ -148,6 +148,9 @@ public class BuildingMonthKpi {
         this.expenseRegistered = input.expenseRegistered();
         this.leasePayment = input.leasePayment();
         this.masterLeaseRegistered = input.masterLeaseRegistered();
+        this.fullOccupancyIncome = input.fullOccupancyIncome();
+        this.vacancyLoss = input.vacancyLoss();
+        this.targetMissingUnits = input.targetMissingUnits();
         this.comparable = false;
         this.noiChange = null;
         this.subleaseProfit = null;
