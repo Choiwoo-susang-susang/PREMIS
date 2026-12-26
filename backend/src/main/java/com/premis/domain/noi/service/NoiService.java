@@ -190,8 +190,21 @@ public class NoiService {
                 .fullOccupancyIncome(input.fullOccupancyIncome())
                 .vacancyLoss(input.vacancyLoss())
                 .targetMissingUnits(input.targetMissingUnits())
+                .breakevenOccupancy(breakevenOccupancyOf(input))
                 .comparable(false)
                 .noiChange(null).build();
+    }
+
+    // 운영비나 임대인 지급액이 등록되지 않은 달은 손익분기 입주율을 계산하지 않는다.
+    private BigDecimal breakevenOccupancyOf(MonthlyKpiInput input) {
+        if (input.expenseRegistered() == false || input.masterLeaseRegistered() == false) {
+            return null;
+        }
+        return calculateBreakevenOccupancy(
+                input.leasePayment(),
+                input.operatingExpense(),
+                input.fullOccupancyIncome()
+        );
     }
 
     // 월별 KPI를 신규 저장한다. 마감된 월이거나 이미 저장된 건물·월이면 예외가 발생한다.
@@ -223,7 +236,7 @@ public class NoiService {
         var kpi = getBuildingMonthKpi(buildingId, month);
 
         var recalculateNoi = calculateNoi(input.rentIncome(), input.mgmtIncome(), input.operatingExpense()).add(input.otherIncome());
-        kpi.updateMonthlyKpi(input, recalculateNoi);
+        kpi.updateMonthlyKpi(input, recalculateNoi, breakevenOccupancyOf(input));
         // 재집계로 초기화된 전월 비교정보를 변경된 NOI 기준으로 다시 계산한다.
         updateNoiChange(kpi);
 

@@ -959,6 +959,12 @@ public class NoiServiceTest {
                 .thenReturn(10L);
         when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
                 .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.findFullOccupancyIncome(buildingId))
+                .thenReturn(BigDecimal.valueOf(10_000_000));
+        when(monthlyKpiAggregationRepository.findVacancyLoss(buildingId, monthEnd))
+                .thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.countTargetMissingUnits(buildingId))
+                .thenReturn(1L);
         when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
                 .thenReturn(true);
         when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
@@ -986,6 +992,10 @@ public class NoiServiceTest {
         assertThat(result.getMasterLeaseRegistered()).isTrue();
         assertThat(result.getNoi()).isEqualByComparingTo("9000000");
         assertThat(result.getSubleaseProfit()).isEqualByComparingTo("5000000");
+        assertThat(result.getFullOccupancyIncome()).isEqualByComparingTo("10000000");
+        assertThat(result.getVacancyLoss()).isEqualByComparingTo("2000000");
+        assertThat(result.getTargetMissingUnits()).isEqualTo(1);
+        assertThat(result.getBreakevenOccupancy()).isEqualByComparingTo("70.00");
         verify(buildingMonthKpiRepository).existsByBuildingIdAndMonth(buildingId, monthStart);
         verify(buildingMonthKpiRepository).save(any(BuildingMonthKpi.class));
         verify(monthlyKpiAggregationRepository).findMonthlyOperatingExpense(buildingId, monthStart);
@@ -1014,6 +1024,12 @@ public class NoiServiceTest {
                 .thenReturn(10L);
         when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
                 .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.findFullOccupancyIncome(buildingId))
+                .thenReturn(BigDecimal.valueOf(10_000_000));
+        when(monthlyKpiAggregationRepository.findVacancyLoss(buildingId, monthEnd))
+                .thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.countTargetMissingUnits(buildingId))
+                .thenReturn(1L);
         when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
                 .thenReturn(true);
         when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
@@ -1035,6 +1051,10 @@ public class NoiServiceTest {
         assertThat(result).isSameAs(existingKpi);
         assertThat(result.getNoi()).isEqualByComparingTo("9000000");
         assertThat(result.getSubleaseProfit()).isEqualByComparingTo("5000000");
+        assertThat(result.getFullOccupancyIncome()).isEqualByComparingTo("10000000");
+        assertThat(result.getVacancyLoss()).isEqualByComparingTo("2000000");
+        assertThat(result.getTargetMissingUnits()).isEqualTo(1);
+        assertThat(result.getBreakevenOccupancy()).isEqualByComparingTo("70.00");
         assertThat(result.getOperatingExpense()).isEqualByComparingTo("3000000");
         assertThat(result.getLeasePayment()).isEqualByComparingTo("4000000");
         assertThat(result.getVacantUnits()).isEqualTo(2);
@@ -1284,6 +1304,9 @@ public class NoiServiceTest {
                 .thenReturn(BigDecimal.valueOf(leasePayment));
         when(monthlyKpiAggregationRepository.countTotalUnits(id)).thenReturn(units);
         when(monthlyKpiAggregationRepository.countVacantUnits(id, monthEnd)).thenReturn(vacant);
+        when(monthlyKpiAggregationRepository.findFullOccupancyIncome(id)).thenReturn(BigDecimal.valueOf(30_000_000));
+        when(monthlyKpiAggregationRepository.findVacancyLoss(id, monthEnd)).thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.countTargetMissingUnits(id)).thenReturn(0L);
         when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(id, monthStart)).thenReturn(true);
         when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(id, monthStart)).thenReturn(expenseRegistered);
     }

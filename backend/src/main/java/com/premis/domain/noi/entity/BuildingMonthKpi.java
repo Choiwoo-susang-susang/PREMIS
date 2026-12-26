@@ -136,7 +136,8 @@ public class BuildingMonthKpi {
 
     public void updateMonthlyKpi(
             MonthlyKpiInput input,
-            BigDecimal recalculatedNoi
+            BigDecimal recalculatedNoi,
+            BigDecimal breakevenOccupancy
     ) {
         this.rentIncome = input.rentIncome();
         this.mgmtIncome = input.mgmtIncome();
@@ -151,6 +152,7 @@ public class BuildingMonthKpi {
         this.fullOccupancyIncome = input.fullOccupancyIncome();
         this.vacancyLoss = input.vacancyLoss();
         this.targetMissingUnits = input.targetMissingUnits();
+        this.breakevenOccupancy = breakevenOccupancy;
         this.comparable = false;
         this.noiChange = null;
         this.subleaseProfit = null;
