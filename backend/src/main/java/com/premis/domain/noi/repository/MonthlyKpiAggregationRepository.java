@@ -9,9 +9,11 @@ import org.springframework.security.core.parameters.P;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+// 월별 KPI 계산에 필요한 수입, 비용, 호실 현황을 여러 테이블에서 집계하는 저장소다.
 public interface MonthlyKpiAggregationRepository
         extends Repository<BuildingMonthKpi, Long> {
 
+    // 해당 월 청구 항목의 공급가액을 임대료(RENT)와 관리비(MGMT)로 나눠 더한다. 취소된 청구는 제외한다.
     @Query(value = """
             SELECT
                     COALESCE(SUM (CASE when il.line_type = 'RENT'
@@ -32,6 +34,7 @@ public interface MonthlyKpiAggregationRepository
             @Param("month") LocalDate month
     );
 
+    // 해당 월의 운영비 합계다. 유효한 전표만 더하고 자본적 지출(CAPEX)은 제외한다.
     // 임대인 지급액은 전대차 이익 계산 시 별도로 차감한다.
     @Query(value = """
             SELECT COALESCE(SUM(e.amount), 0)
@@ -48,6 +51,7 @@ public interface MonthlyKpiAggregationRepository
             @Param("month") LocalDate month
     );
 
+    // 해당 월의 임대인 지급액 합계다. 전표가 없어도 0원이므로 등록 여부는 existsMonthlyLeasePayment로 구분한다.
     @Query(value = """
                     SELECT
                         coalesce(sum(e.amount), 0)
@@ -65,6 +69,7 @@ public interface MonthlyKpiAggregationRepository
             @Param("month") LocalDate month
     );
 
+    // 건물의 활성 호실 수를 센다.
     @Query(value = """
             SELECT count (*)
             from app.unit u
@@ -140,6 +145,7 @@ public interface MonthlyKpiAggregationRepository
             @Param("buildingId") Long buildingId
     );
 
+    // 해당 월에 운영비 전표가 등록됐는지 확인한다. 0원으로 등록한 것과 미등록을 구분하는 데 쓴다.
     @Query(value = """
             SELECT EXISTS (
                 SELECT 1
@@ -157,6 +163,7 @@ public interface MonthlyKpiAggregationRepository
             @Param("month") LocalDate month
     );
 
+    // 해당 월에 임대인 지급액 전표가 등록됐는지 확인한다.
     @Query(value = """
             SELECT EXISTS (
                 SELECT 1
@@ -179,6 +186,7 @@ public interface MonthlyKpiAggregationRepository
             @Param("month") LocalDate month
     );
 
+    // findMonthlyIncome의 결과를 담는다. 쿼리의 별칭(rentIncome, mgmtIncome)과 getter 이름이 맞아야 한다.
     interface MonthlyIncomeProjection {
         BigDecimal getRentIncome();
 

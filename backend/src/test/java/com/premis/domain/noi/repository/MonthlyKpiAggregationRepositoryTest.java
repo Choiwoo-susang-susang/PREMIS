@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
 class MonthlyKpiAggregationRepositoryTest {
 
+    // 공실을 판단하는 기준일 (월말일)
     private static final LocalDate BASE_DATE = LocalDate.of(2026, 12, 31);
 
     @Autowired
@@ -78,16 +79,19 @@ class MonthlyKpiAggregationRepositoryTest {
         assertThat(result).isEqualTo(1);
     }
 
+    // 활성 건물을 넣는다.
     private void insertBuilding(Long id, String name) {
         jdbc.update("insert into app.building(id, owner_id, name, is_active, created_at) "
                 + "values (?, 1, ?, true, now())", id, name);
     }
 
+    // 목표 임대료와 활성 여부를 지정해 호실을 넣는다.
     private void insertUnit(Long id, Long buildingId, String unitNo, long targetRent, boolean active) {
         jdbc.update("insert into app.unit(id, building_id, unit_no, floor, area, target_rent, is_active, created_at) "
                 + "values (?, ?, ?, 1, 66, ?, ?, now())", id, buildingId, unitNo, targetRent, active);
     }
 
+    // 호실에 승인된 계약과 계약 기간을 넣는다.
     private void insertApprovedContract(Long id, Long unitId, LocalDate startDate, LocalDate endDate) {
         jdbc.update("insert into app.contract(id, unit_id, tenant_id, approval_status, "
                 + "deposit, source, renewal_status, created_at) "

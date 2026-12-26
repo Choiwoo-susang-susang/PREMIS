@@ -70,6 +70,7 @@ public class MonthCloseControllerTest {
 
         Mockito.verify(noiService).getMonthClose(month);
     }
+    // 회계 담당자가 마감을 취소하면 OPEN 상태를 반환하고 확정자와 확정일시는 비어 있다.
     @Test
     void cancelsMonthCloseSuccessfully() throws Exception {
         // given
@@ -127,6 +128,7 @@ public class MonthCloseControllerTest {
         Mockito.verify(userAccountRepository).findByKeycloakSub(subject);
         Mockito.verify(noiService).confirmMonthClose(month, userId);
     }
+    // 인증 정보가 없으면 401로 거부한다.
     @Test
     void rejectsUnauthenticatedMonthCloseRequest() throws Exception {
 
@@ -134,6 +136,7 @@ public class MonthCloseControllerTest {
                         .andExpect(status().isUnauthorized());
         Mockito.verifyNoInteractions(userAccountRepository);
     }
+    // ADMIN 단독 권한으로는 월마감 정보를 조회할 수 없다.
     @Test
     void rejectsMonthCloseRequestWithoutPermission() throws Exception {
 

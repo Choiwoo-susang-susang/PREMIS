@@ -104,6 +104,7 @@ class BuildingMonthKpiRepositoryTest {
         assertThat(repository.existsByBuildingIdAndMonth(3L, JANUARY)).isFalse();
     }
 
+    // 전체 건물 조회에서 지급액이 등록된 건물만 전대 손익을 보여 주고 미등록 건물은 null이다.
     @Test
     void readsMonthlyPaymentsAcrossBuildings() {
         var month = YearMonth.of(2027, 4);
@@ -195,6 +196,7 @@ class BuildingMonthKpiRepositoryTest {
         assertThat(storedProfit).isEqualByComparingTo("250");
     }
 
+    // 필수 컬럼만 채운 KPI를 만든다.
     private BuildingMonthKpi kpi(Long buildingId, LocalDate month) {
         return BuildingMonthKpi.builder()
                 .noi(BigDecimal.ZERO).totalUnits(10).vacantUnits(0)

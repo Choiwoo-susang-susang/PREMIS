@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class NoiResponseTest {
 
-    // 건물별 월간 KPI와 별도로 전달한 공실률을 응답의 기존 13개 필드에 매핑한다.
+    // 건물별 월간 KPI와 별도로 전달한 공실률을 응답 필드에 매핑한다.
     @Test
     void convertsBuildingMonthKpiToNoiResponse() {
         // given
