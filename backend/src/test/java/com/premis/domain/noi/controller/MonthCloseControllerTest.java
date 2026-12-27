@@ -12,6 +12,8 @@ import com.premis.global.security.Role;
 import com.premis.global.security.SecurityConfig;
 import com.premis.global.security.SecurityErrorHandler;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -163,5 +165,49 @@ public class MonthCloseControllerTest {
                 .andExpect(jsonPath("$.message").value(ErrorCode.MONTH_CLOSE_NOT_FOUND.getMessage()));
 
         Mockito.verify(noiService).getMonthClose(month);
+    }
+
+    // 확정되지 않은 월을 취소하면 409와 공통 오류 메시지를 반환한다.
+    @Test
+    void returnsConflictWhenCancelingUnlockedMonth() throws Exception {
+        // given: 서비스가 취소를 거절하는 상황
+        var month = YearMonth.of(2026, 1);
+        Mockito.when(noiService.cancelMonthClose(month))
+                .thenThrow(new BusinessException(ErrorCode.MONTH_NOT_LOCKED));
+
+        // when & then: 취소를 요청하면 409가 와야 한다
+        mockMvc.perform(post("/api/month-closes/{month}/cancel", month)
+                        .with(jwt().authorities(Role.ACCOUNTANT.authority())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value(ErrorCode.MONTH_NOT_LOCKED.getMessage()));
+
+        Mockito.verify(noiService).cancelMonthClose(month);
+    }
+
+    // 이미 확정된 월이거나 KPI가 계산되지 않은 건물이 있으면 확정하지 않고 409와 공통 오류 메시지를 반환한다.
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"MONTH_ALREADY_LOCKED", "KPI_NOT_CALCULATED"})
+    void returnsConflictWhenMonthCannotBeConfirmed(ErrorCode errorCode) throws Exception {
+        // given: 사용자는 찾았지만 서비스가 확정을 거절하는 상황
+        var month = YearMonth.of(2026, 1);
+        Long userId = 1L;
+        var subject = "test-user";
+        var userAccount = Mockito.mock(UserAccount.class);
+        Mockito.when(userAccount.getId()).thenReturn(userId);
+        Mockito.when(userAccountRepository.findByKeycloakSub(subject))
+                .thenReturn(Optional.of(userAccount));
+        Mockito.when(noiService.confirmMonthClose(month, userId))
+                .thenThrow(new BusinessException(errorCode));
+
+        // when & then: 확정을 요청하면 409가 와야 한다
+        mockMvc.perform(post("/api/month-closes/{month}/confirm", month)
+                        .with(jwt().jwt(token -> token.subject(subject))
+                                .authorities(Role.ACCOUNTANT.authority())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value(errorCode.getMessage()));
+
+        Mockito.verify(noiService).confirmMonthClose(month, userId);
     }
 }

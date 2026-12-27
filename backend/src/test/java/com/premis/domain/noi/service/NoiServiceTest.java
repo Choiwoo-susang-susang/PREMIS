@@ -904,6 +904,12 @@ public class NoiServiceTest {
                 .thenReturn(true);
         when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
                 .thenReturn(true);
+        when(monthlyKpiAggregationRepository.findFullOccupancyIncome(buildingId))
+                .thenReturn(BigDecimal.valueOf(15_000_000));
+        when(monthlyKpiAggregationRepository.findVacancyLoss(buildingId, monthEnd))
+                .thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.countTargetMissingUnits(buildingId))
+                .thenReturn(1L);
 
         // when
         var result = noiService.aggregateMonthlyKpi(buildingId, targetMonth);
@@ -919,6 +925,9 @@ public class NoiServiceTest {
         assertThat(result.vacantUnits()).isEqualTo(2);
         assertThat(result.expenseRegistered()).isTrue();
         assertThat(result.masterLeaseRegistered()).isTrue();
+        assertThat(result.fullOccupancyIncome()).isEqualByComparingTo("15000000");
+        assertThat(result.vacancyLoss()).isEqualByComparingTo("2000000");
+        assertThat(result.targetMissingUnits()).isEqualTo(1);
     }
 
     // 운영비가 미등록된 경우 운영비는 0원이고 등록여부는 false이다.
