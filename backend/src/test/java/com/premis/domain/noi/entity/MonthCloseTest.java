@@ -1,5 +1,8 @@
 package com.premis.domain.noi.entity;
 
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
+
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.*;
@@ -25,8 +28,8 @@ class MonthCloseTest {
         monthClose.confirm(10L);
 
         assertThatThrownBy(() -> monthClose.confirm(20L))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("이미 마감되어 있습니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_ALREADY_LOCKED));
         assertThat(monthClose.getClosedBy()).isEqualTo(10L);
     }
 
@@ -48,8 +51,8 @@ class MonthCloseTest {
         var monthClose = new MonthClose();
 
         assertThatThrownBy(() -> monthClose.cancel())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("마감이 확정되지 않은 월은 취소할 수 없습니다.");
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_NOT_LOCKED));
         assertThat(monthClose.getClosedBy()).isNull();
     }
 

@@ -6,6 +6,8 @@ import com.premis.domain.noi.service.NoiService;
 import com.premis.domain.user.entity.UserAccount;
 import com.premis.domain.user.repository.UserAccountRepository;
 import com.premis.global.config.CorsConfig;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
 import com.premis.global.security.Role;
 import com.premis.global.security.SecurityConfig;
 import com.premis.global.security.SecurityErrorHandler;
@@ -140,5 +142,23 @@ public class MonthCloseControllerTest {
                 .andExpect(status().isForbidden());
         Mockito.verifyNoInteractions(noiService);
         Mockito.verifyNoInteractions(userAccountRepository);
+    }
+
+    // 해당 월의 마감 정보가 없으면 404와 공통 오류 메시지를 반환한다.
+    @Test
+    void returnsNotFoundWhenMonthCloseIsMissing() throws Exception {
+        // given
+        var month = YearMonth.of(2026, 1);
+        Mockito.when(noiService.getMonthClose(month))
+                .thenThrow(new BusinessException(ErrorCode.MONTH_CLOSE_NOT_FOUND));
+
+        // when & then
+        mockMvc.perform(get("/api/month-closes/{month}", month)
+                        .with(jwt().authorities(Role.ACCOUNTANT.authority())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value(ErrorCode.MONTH_CLOSE_NOT_FOUND.getMessage()));
+
+        Mockito.verify(noiService).getMonthClose(month);
     }
 }

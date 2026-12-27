@@ -14,6 +14,8 @@ import { useAuth } from '../hooks/useAuth'
 import { allRoles, businessRoles } from '../constants/permissions'
 import BuildingListPage from '../features/building/pages/BuildingListPage'
 import NotificationPage from '../features/notification/pages/NotificationPage'
+import JournalListPage from '../features/accounting/pages/JournalListPage'
+
 
 
 
@@ -60,7 +62,7 @@ export default function AppRoutes() {
         <Route path="/payments" element={<h2>입금 처리</h2>} />
         <Route path="/receivables" element={<h2>미수 현황</h2>} />
         <Route path="/expenses" element={<h2>운영비</h2>} />
-        <Route path="/journals" element={<h2>전표</h2>} />
+        <Route path="/journals" element={<JournalListPage />} />
         <Route path="/monthly-closing" element={<h2>월마감</h2>} />
         <Route path="/noi" element={<h2>NOI 변동 원인</h2>} />
         <Route path="/noi/forecast" element={<h2>NOI 전망</h2>} />

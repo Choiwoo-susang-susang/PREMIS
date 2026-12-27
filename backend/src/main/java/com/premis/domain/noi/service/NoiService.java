@@ -5,7 +5,6 @@ package com.premis.domain.noi.service;
  1217_김암_공실률은 호실 수 기준으로 변경하고 점유율은 면적 기준으로 유지
  */
 
-import com.premis.domain.building.entity.Building;
 import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.dto.NoiResponse;
@@ -15,9 +14,11 @@ import com.premis.domain.noi.entity.MonthCloseStatus;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
 import com.premis.domain.noi.repository.MonthCloseRepository;
 import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository;
-import jakarta.persistence.Table;
 import org.springframework.transaction.annotation.Transactional;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -27,6 +28,7 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NoiService {
@@ -93,7 +95,7 @@ public class NoiService {
     @Transactional(readOnly = true)
     public List<BuildingMonthKpi> getBuildingMonthKpis(Long buildingId, LocalDate startMonth, LocalDate endMonth) {
         if (startMonth.isAfter(endMonth)) {
-            throw new IllegalArgumentException("시작 월은 종료 월보다 늦을 수 없습니다.");
+            throw new BusinessException(ErrorCode.INVALID_MONTH_RANGE);
         }
         return buildingMonthKpiRepository.findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, startMonth, endMonth);
     }
@@ -134,7 +136,7 @@ public class NoiService {
         List<BuildingMonthKpi> kpis;
 
         if (startMonth.isAfter(endMonth)) {
-            throw new IllegalArgumentException("시작월은 종료월보다 이전이어야합니다.");
+            throw new BusinessException(ErrorCode.INVALID_MONTH_RANGE);
         }
 
         if (buildingId == null) {
@@ -284,7 +286,7 @@ public class NoiService {
                 .orElse(null);
 
         if (monthClose != null && monthClose.getStatus() == MonthCloseStatus.LOCKED) {
-            throw new IllegalStateException("마감이 확정된 월은 변경할 수 없습니다.");
+            throw new BusinessException(ErrorCode.MONTH_CLOSE_LOCKED);
         }
     }
 
@@ -296,7 +298,7 @@ public class NoiService {
     ) {
         var month = targetMonth.atDay(1);
         var monthClose = monthCloseRepository.findById(month)
-                .orElseThrow(() -> new IllegalStateException("마감 정보가 없는 월입니다."));
+                .orElseThrow(() -> new BusinessException(ErrorCode.MONTH_CLOSE_NOT_FOUND));
 
         // TODO: BatchRun(F-10) 구현 후 month_close.batch_run_id의 배치 상태가 SUCCESS인지 검증 추가
         // 활성 건물 중 해당 월 KPI가 계산되지 않은 건물이 있으면 마감할 수 없다.
@@ -305,7 +307,8 @@ public class NoiService {
                 .toList();
 
         if (!notCalculatedBuildingIds.isEmpty()) {
-            throw new IllegalStateException("KPI가 계산되지 않은 건물이 있습니다. buildingIds=" + notCalculatedBuildingIds);
+            log.warn("월마감 확정 실패: KPI 미계산 month={}, buildingIds={}", month, notCalculatedBuildingIds);
+            throw new BusinessException(ErrorCode.KPI_NOT_CALCULATED);
         }
 
         // 상태 변경은 엔티티가 처리하고, 트랜잭션 종료 시 변경 감지로 저장된다.
@@ -319,7 +322,7 @@ public class NoiService {
     public MonthClose cancelMonthClose(YearMonth targetMonth) {
         var month = targetMonth.atDay(1);
         var monthClose = monthCloseRepository.findById(month)
-                .orElseThrow(() -> new IllegalStateException("마감 정보가 없는 월입니다."));
+                .orElseThrow(() -> new BusinessException(ErrorCode.MONTH_CLOSE_NOT_FOUND));
 
         // TODO: 월간 보고서(F-38) 구현 후 승인 대기 또는 확정 상태인 경우 마감 취소 차단
 
@@ -331,6 +334,6 @@ public class NoiService {
     public MonthClose getMonthClose(YearMonth targetMonth) {
         var month = targetMonth.atDay(1);
         return monthCloseRepository.findById(month)
-                .orElseThrow(() -> new IllegalStateException("마감 정보가 없는 월입니다."));
+                .orElseThrow(() -> new BusinessException(ErrorCode.MONTH_CLOSE_NOT_FOUND));
     }
 }

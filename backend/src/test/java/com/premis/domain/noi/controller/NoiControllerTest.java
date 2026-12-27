@@ -3,6 +3,8 @@ package com.premis.domain.noi.controller;
 import com.premis.domain.noi.dto.NoiResponse;
 import com.premis.domain.noi.service.NoiService;
 import com.premis.global.config.CorsConfig;
+import com.premis.global.exception.BusinessException;
+import com.premis.global.exception.ErrorCode;
 import com.premis.global.security.Role;
 import com.premis.global.security.SecurityConfig;
 import com.premis.global.security.SecurityErrorHandler;
@@ -176,14 +178,16 @@ public class NoiControllerTest {
         var toMonth = YearMonth.of(2026, 1);
         Mockito.when(
                 noiService.getKpis(null, fromMonth, toMonth)
-        ).thenThrow(IllegalArgumentException.class);
+        ).thenThrow(new BusinessException(ErrorCode.INVALID_MONTH_RANGE));
         // when & then
 
         mockMvc.perform(
                 get("/api/noi").with(jwt().authorities(Role.PM.authority()))
                         .param("fromMonth", fromMonth.toString())
                         .param("toMonth", toMonth.toString()))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value(ErrorCode.INVALID_MONTH_RANGE.getMessage()));
     }
 
     @Test
@@ -218,4 +222,5 @@ public class NoiControllerTest {
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].month").value(month.atDay(1).toString()));
     }
+
 }
