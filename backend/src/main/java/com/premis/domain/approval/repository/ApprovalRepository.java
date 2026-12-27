@@ -6,6 +6,7 @@ package com.premis.domain.approval.repository;
  * 1222_백종민_처리할 결재를 잠그고 찾기 추가
  * 1223_백종민_이미 대기 중인 결재가 있는지 확인하는 조회 추가
  * 1224_백종민_이미 다시 올린 결재인지 확인하는 조회 추가
+ * 1224_김주형_마스터리스의 가장 최근 결재 조회 추가
  */
 
 
@@ -53,4 +54,7 @@ public interface ApprovalRepository extends JpaRepository<Approval, Long> {
 
     // 재상신용. 이 결재를 이전 결재로 가리키는 새 결재가 있는지 확인
     boolean existsByPrevApprovalId(Long prevApprovalId);
+
+    // 마스터리스 상세에 보여 줄 가장 최근 결재
+    Optional<Approval> findFirstByMasterLeaseIdOrderByIdDesc(Long masterLeaseId);
 }

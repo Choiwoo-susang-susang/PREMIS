@@ -1,7 +1,7 @@
 package com.premis.domain.masterlease.repository;
 
 /*
- * 1224_김주형_마스터리스 승인 대기와 승인된 기간 겹침 조회 생성
+ * 1224_김주형_마스터리스 승인 대기와 승인된 기간 겹침 조회, 건물별 목록 생성
  * 1227_백종민_결재로 올린 마스터리스와 건물 이름 조회 추가
  */
 
@@ -21,6 +21,15 @@ import java.util.Optional;
 public interface MasterLeaseRepository extends JpaRepository<MasterLease, Long> {
 
     boolean existsByBuildingIdAndApprovalStatus(Long buildingId, ApprovalStatus approvalStatus);
+
+    // status가 null이면 전체. 최근에 올린 것부터
+    @Query("""
+            select m from MasterLease m
+            where m.building.id = :buildingId
+            and (:status is null or m.approvalStatus = :status)
+            order by m.id desc
+            """)
+    List<MasterLease> findByBuilding(@Param("buildingId") Long buildingId, @Param("status") ApprovalStatus status);
 
     // 승인된 마스터리스 중 기간이 하루라도 겹치는 것
     @Query("""
