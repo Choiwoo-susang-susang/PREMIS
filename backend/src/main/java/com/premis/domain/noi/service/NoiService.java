@@ -25,6 +25,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
@@ -84,6 +85,35 @@ public class NoiService {
                 .multiply(BigDecimal.valueOf(100))
                 .divide(fullOccupancyIncome, 2, RoundingMode.HALF_UP);
 
+    }
+
+    // 누적 공실 손실은 공실 시작일부터 기준일까지 비어 있어서 받지 못한 목표 임대료다. 두 날짜를 모두 포함한다.
+    // 달마다 비어 있던 일수를 그 달의 실제 일수로 나눠 원 단위로 반올림한 뒤 더한다. (반올림 방식은 팀 결정 전 임시 기준)
+    public BigDecimal calculateCumulativeVacancyLoss(
+            BigDecimal targetRent, LocalDate vacantSince, LocalDate baseDate
+    ) {
+        if (vacantSince == null) { // 임대 중이면 공실 시작일이 없다.
+            return null;
+        }
+
+        var total = BigDecimal.ZERO;
+        var month = YearMonth.from(vacantSince);
+        var lastMonth = YearMonth.from(baseDate);
+
+        while (!month.isAfter(lastMonth)) {
+            // 이 달에서 비어 있던 첫날과 마지막 날을 찾는다.
+            var from = vacantSince.isAfter(month.atDay(1)) ? vacantSince : month.atDay(1);
+            var to = baseDate.isBefore(month.atEndOfMonth()) ? baseDate : month.atEndOfMonth();
+            var days = ChronoUnit.DAYS.between(from, to) + 1; // between은 마지막 날을 세지 않으므로 1을 더한다.
+
+            // 이 달의 손실을 구해 합계에 더한다.
+            var monthlyLoss = BigDecimal.valueOf(days)
+                    .multiply(targetRent)
+                    .divide(BigDecimal.valueOf(month.lengthOfMonth()), 0, RoundingMode.HALF_UP);
+            total = total.add(monthlyLoss);
+            month = month.plusMonths(1);
+        }
+        return total;
     }
 
     // 점유율은 면적 기준이므로 호실 수로 계산한 공실률과 더해도 100%가 아닐 수 있다.

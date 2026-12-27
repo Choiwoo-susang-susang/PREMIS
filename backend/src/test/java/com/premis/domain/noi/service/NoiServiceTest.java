@@ -215,6 +215,35 @@ public class NoiServiceTest {
         assertThat(result).isNull();
     }
 
+    // 달마다 실제 일수로 나눠 누적 손실을 구한다. (목표 임대료, 공실 시작일, 기준일, 기대 손실)
+    // 월말까지, 기준일이 월 중간, 반올림, 한 달 안, 하루, 해를 넘긴 공실, 목표 임대료 미입력 순서다.
+    @ParameterizedTest
+    @CsvSource({
+            "3000000, 2026-11-16, 2026-12-31, 4500000",
+            "3000000, 2026-11-16, 2026-12-10, 2467742",
+            "1000000, 2026-10-21, 2026-12-10, 1677420",
+            "3100000, 2026-12-05, 2026-12-20, 1600000",
+            "3100000, 2026-12-10, 2026-12-10, 100000",
+            "3100000, 2026-12-22, 2027-01-10, 2000000",
+            "0, 2026-11-16, 2026-12-31, 0"
+    })
+    void calculatesCumulativeVacancyLossByActualDays(
+            BigDecimal targetRent,
+            LocalDate vacantSince,
+            LocalDate baseDate,
+            BigDecimal expected
+    ) {
+        var result = noiService.calculateCumulativeVacancyLoss(targetRent, vacantSince, baseDate);
+        assertThat(result).isEqualByComparingTo(expected);
+    }
+
+    // 공실 시작일이 없으면(임대 중이면) 계산할 손실이 없으므로 null을 반환한다.
+    @Test
+    void returnsNullCumulativeVacancyLossWhenUnitIsNotVacant() {
+        var result = noiService.calculateCumulativeVacancyLoss(BigDecimal.valueOf(3_000_000), null, LocalDate.of(2026, 12, 31));
+        assertThat(result).isNull();
+    }
+
     // 전체 호실 수가 양수가 아니거나 공실 수가 유효 범위를 벗어나면 예외가 발생한다.
     @ParameterizedTest
     @CsvSource({"0, 0", "-1, 0", "10, -1", "10, 11"})
