@@ -3,6 +3,7 @@ package com.premis.domain.building.dto;
 /*
  * 1217_김주형_호실 목록 한 줄 응답 생성
  * 1222_김주형_목표 임대료, 임대 상태·공실 일수 추가
+ * 1227_김암_누적 공실 손실 추가
  */
 
 import com.premis.domain.building.entity.Unit;
@@ -22,12 +23,13 @@ public record UnitResponse(
         boolean isActive,
         UnitStatus leaseStatus,
         LocalDate vacantSince,
-        Long vacantDays
+        Long vacantDays,
+        BigDecimal cumulativeVacancyLoss  // 공실 시작일부터 기준일까지 받지 못한 목표 임대료 (공실이 아니면 null)
 ) {
 
-    public static UnitResponse of(Unit unit, UnitLease lease) {
+    public static UnitResponse of(Unit unit, UnitLease lease, BigDecimal cumulativeVacancyLoss) {
         return new UnitResponse(unit.getId(), unit.getUnitNo(), unit.getFloor(), unit.getArea(),
                 unit.getTargetRent(), unit.isActive(), lease.leaseStatus(),
-                lease.vacantSince(), lease.vacantDays());
+                lease.vacantSince(), lease.vacantDays(), cumulativeVacancyLoss);
     }
 }

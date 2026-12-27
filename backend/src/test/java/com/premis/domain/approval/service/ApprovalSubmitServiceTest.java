@@ -3,6 +3,7 @@ package com.premis.domain.approval.service;
 /*
  * 1223_백종민_결재 올리기 공통 서비스 테스트 추가
  * 1224_백종민_반려된 결재를 다시 올릴 수 있는 조건 테스트 추가
+ * 1225_백종민_결재를 올리면 수신자에게 알림을 보내는지 확인하는 테스트 추가
  */
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,6 +56,9 @@ class ApprovalSubmitServiceTest {
     @Mock
     private UserAccountRepository userAccountRepository;
 
+    @Mock
+    private ApprovalNotifier approvalNotifier;
+
     @InjectMocks
     private ApprovalSubmitService approvalSubmitService;
 
@@ -69,6 +73,7 @@ class ApprovalSubmitServiceTest {
 
         assertPendingApproval(approval);
         assertEventSaved(ApprovalAction.SUBMIT);
+        verify(approvalNotifier).notifyRequested(approval);
     }
 
     // 경영진이 아닌 사람은 수신자로 지정할 수 없다
@@ -119,6 +124,7 @@ class ApprovalSubmitServiceTest {
         assertPendingApproval(approval);
         assertThat(approval.getPrevApprovalId()).isEqualTo(REJECTED);
         assertEventSaved(ApprovalAction.RESUBMIT);
+        verify(approvalNotifier).notifyRequested(approval);
     }
 
     // 다시 올릴 때도 같은 계약에 대기 중인 결재가 있으면 막는다
@@ -258,6 +264,7 @@ class ApprovalSubmitServiceTest {
                 .isEqualTo(expected);
         verify(approvalRepository, never()).save(any());
         verify(approvalEventRepository, never()).save(any());
+        verify(approvalNotifier, never()).notifyRequested(any());
     }
 
     private UserAccount inactiveExecutive() {

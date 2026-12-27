@@ -31,6 +31,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.premis.domain.accounting.entity.JournalEntryType;
 import java.time.LocalDate;
+import com.premis.domain.accounting.dto.JournalEntryListResponse;
+import com.premis.domain.accounting.dto.JournalEntryResponse;
+import com.premis.domain.accounting.entity.JournalEntryStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.premis.domain.accounting.dto.JournalEntryDetailResponse;
+
+
 
 
 
@@ -48,6 +55,9 @@ public class AccountingServiceTest {
     private JournalEntryRepository journalEntryRepository;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
 
     @BeforeEach
     void setUp() {
@@ -76,6 +86,30 @@ public class AccountingServiceTest {
         assertThat(line.getCredit()).as(accountName + " 대변 금액").isEqualByComparingTo(credit);
     }
 
+    // 목록에 건물 이름이 나오는지 보려고 가람타워를 1번 건물로 넣는다
+    private void insertBuilding() {
+        jdbcTemplate.update("insert into app.owner (id, name, biz_no, is_active, created_at, updated_at) "
+                + "values (1, '소유주', '1234567890', true, now(), now())");
+        jdbcTemplate.update("insert into app.building (id, owner_id, name, is_active, created_at, updated_at) "
+                + "values (1, 1, '가람타워', true, now(), now())");
+    }
+
+    // 전표 일자는 저장한 날이라 언제 실행해도 들어가도록 기간을 넓게 잡는다
+    private JournalEntryListResponse getEntries(JournalEntryStatus status, int size) {
+        entityManager.flush();
+        entityManager.clear();
+        return accountingService.getJournalEntries(LocalDate.of(2026, 1, 1), LocalDate.of(2099, 12, 31),
+                null, null, status,null,null, 0, size);
+    }
+
+    // 모든 전표 중 고른 계정이나 전표번호에 맞는 것만 찾는다
+    private JournalEntryListResponse findEntries(String accountCode, String entryNo) {
+        entityManager.flush();
+        entityManager.clear();
+        return accountingService.getJournalEntries(LocalDate.of(2026, 1, 1), LocalDate.of(2099, 12, 31),
+                null, null, null, accountCode, entryNo, 0, 20);
+    }
+
 
 
 
@@ -91,6 +125,7 @@ public class AccountingServiceTest {
         // then
         JournalEntry entry = findFromDb(entryId);
         assertThat(entry.getInvoiceId()).isEqualTo(26L);
+        assertThat(entry.getSourceId()).isEqualTo(26L);
         assertThat(entry.getLines()).hasSize(4);
         assertLine(entry.getLines().get(0), "미수금", "4615000", "0");
         assertLine(entry.getLines().get(1), "임대수익", "0", "3710000");
@@ -142,6 +177,8 @@ public class AccountingServiceTest {
         JournalEntry entry = findFromDb(entryId);
         assertThat(entry.getEntryType()).isEqualTo(JournalEntryType.RECEIPT);
         assertThat(entry.getAllocationId()).isEqualTo(8L);
+        assertThat(entry.getSourceId()).isEqualTo(8L);
+        assertThat(entry.getEntryNo()).isEqualTo("JE-202611-%06d".formatted(entryId));
         assertThat(entry.getBuildingId()).isEqualTo(1L);
         assertThat(entry.getAccountingMonth()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(entry.getLines()).hasSize(2);
@@ -176,6 +213,7 @@ public class AccountingServiceTest {
         JournalEntry entry = findFromDb(entryId);
         assertThat(entry.getEntryType()).isEqualTo(JournalEntryType.EXPENSE);
         assertThat(entry.getExpenseEntryId()).isEqualTo(34L);
+        assertThat(entry.getSourceId()).isEqualTo(34L);
         assertThat(entry.getBuildingId()).isEqualTo(1L);
         assertThat(entry.getAccountingMonth()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(entry.getLines()).hasSize(2);
@@ -184,8 +222,137 @@ public class AccountingServiceTest {
     }
 
 
+    @Test
+    @DisplayName("전표 목록은 한 페이지만 보여 주고 합계는 전체 전표를 더한다")
+    void getsJournalEntries() {
+        // given
+        insertBuilding();
+        accountingService.postCharge(charge("4615000", "3710000", "501000", "404000"));
+        Long receiptId = accountingService.postReceipt(
+                8L, 1L, LocalDate.of(2026, 11, 13), new BigDecimal("4749200"));
 
+        // when
+        JournalEntryListResponse result = getEntries(null, 1);
 
+        // then
+        assertThat(result.content()).hasSize(1);
+        JournalEntryResponse receipt = result.content().getFirst();
+        assertThat(receipt.id()).isEqualTo(receiptId);
+        assertThat(receipt.accounts()).isEqualTo("보통예금 / 미수금");
+        assertThat(receipt.buildingName()).isEqualTo("가람타워");
+        assertThat(receipt.amount()).isEqualByComparingTo("4749200");
+        assertThat(receipt.sourceLabel()).isEqualTo("입금");
+        assertThat(result.totalElements()).isEqualTo(2);
+        assertThat(result.totalDebit()).isEqualByComparingTo("9364200");
+        assertThat(result.totalCredit()).isEqualByComparingTo("9364200");
+    }
+
+    @Test
+    @DisplayName("취소 전표는 목록에 보이지만 합계에는 넣지 않는다")
+    void excludesCancelledFromTotal() {
+        // given
+        accountingService.postCharge(charge("4615000", "3710000", "501000", "404000"));
+        Long receiptId = accountingService.postReceipt(
+                8L, 1L, LocalDate.of(2026, 11, 13), new BigDecimal("4749200"));
+        entityManager.flush();
+        jdbcTemplate.update("update app.journal_entry set status = 'CANCELLED' where id = ?", receiptId);
+
+        // when
+        JournalEntryListResponse all = getEntries(null, 20);
+        JournalEntryListResponse cancelled = getEntries(JournalEntryStatus.CANCELLED, 20);
+
+        // then
+        assertThat(all.content()).hasSize(2);
+        assertThat(all.totalDebit()).isEqualByComparingTo("4615000");
+        assertThat(cancelled.content()).hasSize(1);
+        assertThat(cancelled.totalDebit()).isEqualByComparingTo("4749200");
+    }
+
+    @Test
+    @DisplayName("시작일이 종료일보다 늦으면 조회하지 않는다")
+    void rejectsReversedPeriod() {
+        // given
+        LocalDate from = LocalDate.of(2026, 11, 30);
+        LocalDate to = LocalDate.of(2026, 11, 1);
+
+        // when & then
+        assertThatThrownBy(() -> accountingService.getJournalEntries(from, to, null, null, null, null,null,0, 20))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(ErrorCode.INVALID_INPUT.getMessage());
+    }
+
+    @Test
+    @DisplayName("계정을 고르면 그 계정이 있는 전표의 전체 금액을 더한다")
+    void searchesByAccount() {
+        // given
+        Long chargeId = accountingService.postCharge(charge("4615000", "3710000", "501000", "404000"));
+        accountingService.postReceipt(8L, 1L, LocalDate.of(2026, 11, 13), new BigDecimal("4749200"));
+
+        // when
+        JournalEntryListResponse result = findEntries("402", null);
+
+        // then
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.content().getFirst().id()).isEqualTo(chargeId);
+        assertThat(result.totalDebit()).isEqualByComparingTo("4615000");
+        assertThat(result.totalCredit()).isEqualByComparingTo("4615000");
+    }
+
+    @Test
+    @DisplayName("전표번호로 찾으면 그 전표만 나온다")
+    void searchesByEntryNo() {
+        // given
+        accountingService.postCharge(charge("4615000", "3710000", "501000", "404000"));
+        Long receiptId = accountingService.postReceipt(
+                8L, 1L, LocalDate.of(2026, 11, 13), new BigDecimal("4749200"));
+
+        // when
+        JournalEntryListResponse result = findEntries(null, "je-202611-%06d".formatted(receiptId));
+
+        // then
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.content().getFirst().id()).isEqualTo(receiptId);
+        assertThat(result.totalDebit()).isEqualByComparingTo("4749200");
+    }
+
+    @Test
+    @DisplayName("전표번호 모양이 아니면 조회하지 않는다")
+    void rejectsInvalidEntryNo() {
+        assertThatThrownBy(() -> findEntries(null, "82번"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(ErrorCode.INVALID_INPUT.getMessage());
+    }
+
+    @Test
+    @DisplayName("전표를 고르면 분개줄을 적은 순서대로 보여 준다")
+    void getsJournalEntry() {
+        // given
+        insertBuilding();
+        Long chargeId = accountingService.postCharge(charge("4615000", "3710000", "501000", "404000"));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        JournalEntryDetailResponse result = accountingService.getJournalEntry(chargeId);
+
+        // then
+        assertThat(result.entry().id()).isEqualTo(chargeId);
+        assertThat(result.entry().buildingName()).isEqualTo("가람타워");
+        assertThat(result.lines()).extracting(JournalEntryDetailResponse.Line::accountCode)
+                .containsExactly("120", "401", "402", "255");
+        assertThat(result.lines().get(0).debit()).isEqualByComparingTo("4615000");
+        assertThat(result.lines().get(1).credit()).isEqualByComparingTo("3710000");
+        assertThat(result.lines().get(2).credit()).isEqualByComparingTo("501000");
+        assertThat(result.lines().get(3).credit()).isEqualByComparingTo("404000");
+    }
+
+    @Test
+    @DisplayName("없는 전표를 고르면 찾을 수 없다고 알린다")
+    void rejectsUnknownEntry() {
+        assertThatThrownBy(() -> accountingService.getJournalEntry(999999L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(ErrorCode.JOURNAL_ENTRY_NOT_FOUND.getMessage());
+    }
 
 
 

@@ -2,6 +2,7 @@ package com.premis.domain.masterlease.service;
 
 /*
  * 1224_김주형_마스터리스 등록과 결재 상신, 목록·상세 조회 생성
+ * 1227_백종민_반려된 마스터리스를 고쳐서 다시 올리는 기능 추가
  */
 
 import com.premis.domain.approval.dto.ApprovalEventResponse;
@@ -99,6 +100,25 @@ public class MasterLeaseService {
                 .map(this::toApprovalInfo)
                 .orElse(null);
         return MasterLeaseDetailResponse.of(lease, approval);
+    }
+
+    @Transactional
+    public Approval resubmit(Approval rejected, MasterLeaseCreateRequest request) {
+        MasterLease lease = findLease(rejected);
+        Building building = findActiveBuilding(lease.getBuilding().getId());
+        checkPeriod(request);
+        checkRentFree(request);
+        checkPending(building.getId());
+        checkOverlap(building.getId(), request);
+
+        lease.revise(request.startDate(), request.endDate(), request.monthlyPayment(), request.deposit(),
+                request.rentFreeStart(), request.rentFreeEnd());
+        return approvalSubmitService.resubmit(rejected, request.assigneeId());
+    }
+
+    private MasterLease findLease(Approval rejected) {
+        return masterLeaseRepository.findById(rejected.getMasterLeaseId())
+                .orElseThrow(() -> new IllegalStateException("결재 " + rejected.getId() + "번에 올린 마스터리스가 없습니다."));
     }
 
     private void checkPeriod(MasterLeaseCreateRequest request) {

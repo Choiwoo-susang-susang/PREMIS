@@ -10,6 +10,7 @@ package com.premis.global.exception;
  * 1223_이관용_전표 오류 코드 추가
  * 1223_백종민_반려된 결재를 다시 올릴 때 쓰는 오류 코드 4개 추가
  * 1224_김암_NOI 조회 및 월마감 관련 오류 코드 추가
+ * 1225_백종민_알림함 관련 오류코드 추가
  */
 
 import org.springframework.http.HttpStatus;
@@ -33,6 +34,7 @@ public enum ErrorCode {
     INVALID_JOURNAL_AMOUNT(HttpStatus.BAD_REQUEST, "전표 금액은 0보다 커야 합니다."),
     JOURNAL_NOT_BALANCED(HttpStatus.INTERNAL_SERVER_ERROR, "전표의 차변과 대변 합계가 맞지 않아 처리를 취소했습니다."),
     ACCOUNT_CODE_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "전표에 쓸 계정과목이 등록되어 있지 않습니다."),
+    JOURNAL_ENTRY_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 전표를 찾을 수 없습니다."),
 
     // 임차인 오류 코드
     TENANT_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 임차인을 찾을 수 없습니다."),
@@ -82,6 +84,10 @@ public enum ErrorCode {
     APPROVAL_NOT_REJECTED(HttpStatus.CONFLICT, "반려된 결재만 다시 올릴 수 있습니다."),
     APPROVAL_DISMISSED(HttpStatus.CONFLICT, "기각된 결재는 다시 올릴 수 없습니다. 새로 등록해 주세요."),
     APPROVAL_ALREADY_RESUBMITTED(HttpStatus.CONFLICT, "이미 다시 올린 결재입니다."),
+
+    // 알림 오류 코드
+    NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
+    NOT_NOTIFICATION_RECIPIENT(HttpStatus.FORBIDDEN, "본인이 받은 알림만 읽음으로 바꿀 수 있습니다."),
 
     // NOI 및 월마감 오류 코드
     INVALID_MONTH_RANGE(HttpStatus.BAD_REQUEST, "시작 월은 종료 월보다 늦을 수 없습니다."),

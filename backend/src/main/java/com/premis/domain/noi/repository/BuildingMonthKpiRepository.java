@@ -13,17 +13,22 @@ import java.util.Optional;
 
 public interface BuildingMonthKpiRepository
     extends JpaRepository<BuildingMonthKpi, Long> {
+    // 건물과 월이 일치하는 KPI 한 건을 찾는다.
     Optional<BuildingMonthKpi> findByBuildingIdAndMonth(
             Long buildingId,
             LocalDate month
     );
 
+    // 해당 월의 모든 건물 KPI를 조회한다.
     List<BuildingMonthKpi> findAllByMonth(LocalDate month);
 
+    // 한 건물의 KPI를 시작월과 종료월을 포함해 월순으로 조회한다.
     List<BuildingMonthKpi> findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(Long buildingId, LocalDate startMonth, LocalDate endMonth);
 
+    // 전체 건물의 KPI를 시작월과 종료월을 포함해 월순으로 조회한다.
     List<BuildingMonthKpi> findAllByMonthBetweenOrderByMonthAsc(LocalDate startMonth, LocalDate endMonth);
 
+    // 해당 건물·월의 KPI가 이미 저장되어 있는지 확인한다.
     Boolean existsByBuildingIdAndMonth(Long buildingId, LocalDate month);
 
 }

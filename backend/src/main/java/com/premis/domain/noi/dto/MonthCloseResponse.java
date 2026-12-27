@@ -12,6 +12,7 @@ public record MonthCloseResponse(
         Long closedBy,          // 확정자 ID
         OffsetDateTime closedAt // 확정 일시
 ) {
+    // 월마감 엔티티를 응답 DTO로 변환한다.
     public static MonthCloseResponse from(MonthClose monthClose) {
         return new MonthCloseResponse(
                 monthClose.getMonth(),
