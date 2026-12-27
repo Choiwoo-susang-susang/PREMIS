@@ -2,6 +2,7 @@ package com.premis.domain.masterlease.entity;
 
 /*
  * 1224_김주형_마스터리스 계약 엔티티 생성
+ * 1227_김주형_계약서 파일 경로 변경 추가
  */
 
 import com.premis.domain.approval.entity.ApprovalStatus;
@@ -86,6 +87,10 @@ public class MasterLease extends BaseEntity {
         this.rentFreeEnd = rentFreeEnd;
         this.createdBy = createdBy;
         this.approvalStatus = ApprovalStatus.PENDING;
+    }
+
+    public void changeContractFile(String contractFilePath) {
+        this.contractFilePath = contractFilePath;
     }
 
     // 승인됐고, 그 날짜가 계약 기간 안에 있는지
