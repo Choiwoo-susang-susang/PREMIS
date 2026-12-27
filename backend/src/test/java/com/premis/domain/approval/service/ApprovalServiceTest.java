@@ -4,6 +4,7 @@ package com.premis.domain.approval.service;
  * 1221_백종민_결재함 보기(받은·올린) 조건 변환, 이름 채우기, 수신자 후보 확인
  * 1222_백종민_결재 상세, 승인·반려·기각 처리와 이력·처리기 호출 확인 추가
  * 1223_백종민_목록과 상세에 결재 대상 정보가 붙는지 확인하는 테스트 추가
+ * 1225_백종민_결재를 처리하면 알림을 보내는지 확인하는 테스트 추가
  */
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +67,9 @@ class ApprovalServiceTest {
     private ApprovalEventRepository approvalEventRepository;
 
     @Mock
+    private ApprovalNotifier approvalNotifier;
+
+    @Mock
     private ApprovalTargetHandler contractHandler;
 
     @Mock
@@ -80,7 +84,7 @@ class ApprovalServiceTest {
         given(contractReader.type()).willReturn(ApprovalType.CONTRACT_CHANGE);
         lenient().when(contractReader.findChange(any())).thenReturn(ApprovalTargetChange.EMPTY);
         approvalService = new ApprovalService(approvalRepository, approvalEventRepository,
-                userAccountRepository, List.of(contractHandler), List.of(contractReader));
+                userAccountRepository, approvalNotifier, List.of(contractHandler), List.of(contractReader));
     }
 
     // box=received면 내 user_account.id를 수신자 조건으로 넘긴다
@@ -229,6 +233,19 @@ class ApprovalServiceTest {
         verify(contractHandler).onApproved(approval);
     }
 
+    // 처리하면 대상 이름과 함께 알림을 보낸다
+    @Test
+    void approve_notifiesWithTargetName_whenDecided() {
+        Approval approval = pending(ApprovalType.CONTRACT_CHANGE);
+        givenActor(7L);
+        given(approvalRepository.findByIdForUpdate(100L)).willReturn(Optional.of(approval));
+        givenTarget("NEW", "강남빌딩 302호 · 가나상사");
+
+        approvalService.approve(token("sub-7"), 100L, null);
+
+        verify(approvalNotifier).notifyDecided(approval, "강남빌딩 302호 · 가나상사");
+    }
+
     // 반려하면 사유를 결재와 이력에 남기고 반려 처리기를 부른다
     @Test
     void reject_savesReasonAndCallsHandler_whenAssignee() {
@@ -243,6 +260,7 @@ class ApprovalServiceTest {
         assertThat(event.getAction()).isEqualTo(ApprovalAction.REJECT);
         assertThat(event.getComment()).isEqualTo("임대료 확인");
         verify(contractHandler).onRejected(approval);
+        verify(approvalNotifier).notifyDecided(approval, null);
     }
 
     // 처리기가 아직 없는 종류(마스터리스)도 결재 상태와 이력은 남는다
@@ -257,9 +275,10 @@ class ApprovalServiceTest {
         assertThat(result.status()).isEqualTo(ApprovalStatus.DISMISSED);
         assertThat(savedEvent().getAction()).isEqualTo(ApprovalAction.DISMISS);
         verify(contractHandler, never()).onDismissed(any());
+        verify(approvalNotifier).notifyDecided(approval, null);
     }
 
-    // 수신자가 아니면 이력도 안 남고 처리기도 안 부른다
+    // 수신자가 아니면 이력도 안 남고 처리기도 안 부르고 알림도 안 간다
     @Test
     void approve_doesNothing_whenNotAssignee() {
         givenActor(8L);
@@ -273,6 +292,7 @@ class ApprovalServiceTest {
 
         verify(approvalEventRepository, never()).save(any());
         verify(contractHandler, never()).onApproved(any());
+        verify(approvalNotifier, never()).notifyDecided(any(), any());
     }
 
     // 상신자 2번, 수신자 7번인 대기 결재 100번

@@ -2,6 +2,7 @@ package com.premis.domain.masterlease.entity;
 
 /*
  * 1224_김주형_마스터리스 계약 엔티티 생성
+ * 1227_백종민_결재 결과를 반영하고 반려된 조건을 고치는 메서드 추가
  */
 
 import com.premis.domain.approval.entity.ApprovalStatus;
@@ -86,5 +87,37 @@ public class MasterLease extends BaseEntity {
         this.rentFreeEnd = rentFreeEnd;
         this.createdBy = createdBy;
         this.approvalStatus = ApprovalStatus.PENDING;
+    }
+
+    public void changeApprovalStatus(ApprovalStatus approvalStatus) {
+        this.approvalStatus =  approvalStatus;
+    }
+
+    // 기간 중 변경 : 새 마스터리스가 시작하기 전날로 끝냄
+    public void endBefore(LocalDate nextStart) {
+        this.endDate = nextStart.minusDays(1);
+        cutRentFree();
+    }
+
+    // 재상신: 반려된 조건을 고치고 승인 대기로 되돌린다. 건물과 소유주는 그대로다
+    public void revise(LocalDate startDate, LocalDate endDate, BigDecimal monthlyPayment,
+                       BigDecimal deposit, LocalDate rentFreeStart, LocalDate rentFreeEnd) {
+        this.startDate = startDate;
+        this.endDate = endDate;
+        this.monthlyPayment = monthlyPayment;
+        this.deposit = deposit;
+        this.rentFreeStart = rentFreeStart;
+        this.rentFreeEnd = rentFreeEnd;
+        this.approvalStatus = ApprovalStatus.PENDING;
+    }
+
+    // 렌트프리는 계약 기간 안에 있어야 하므로 줄어든 종료일에 맞춘다
+    private void cutRentFree() {
+        if (rentFreeEnd == null || !rentFreeEnd.isAfter(endDate)) {
+            return;
+        }
+        boolean startsAfterEnd = rentFreeStart.isAfter(endDate);
+        this.rentFreeStart = startsAfterEnd ? null : rentFreeStart;
+        this.rentFreeEnd = startsAfterEnd ? null : endDate;
     }
 }

@@ -3,13 +3,15 @@
  * 1220_이관용_사이드 메뉴바 추가
  * 1221_이관용_typescript로 변경
  * 1221_백종민_로그아웃버튼 추가
+ * 1225_백종민_위쪽에 안읽은 알림 수 추가(업무 역할만)
  */
 
 
 import { Outlet } from 'react-router-dom'
+import { businessRoles } from '../constants/permissions'
 import { useAuth } from '../hooks/useAuth'
 import Sidebar from './Sidebar'
-
+import NotificationBadge from './NotificationBadge'
 
 export default function Layout() {
   const { user, logout } = useAuth()
@@ -19,7 +21,8 @@ export default function Layout() {
   return (
     <div>
       <header>
-        <strong>PREMIS</strong> | {user.name} ({user.role})
+        <strong>PREMIS</strong> | {user.name} ({user.role}){' '}
+        {businessRoles.includes(user.role) && <NotificationBadge />}{' '}
         <button onClick={logout}>로그아웃</button>{}
       </header>
       <hr />
