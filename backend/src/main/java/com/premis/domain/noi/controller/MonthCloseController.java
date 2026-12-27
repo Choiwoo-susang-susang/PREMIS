@@ -29,6 +29,7 @@ public class MonthCloseController {
             @PathVariable YearMonth month,
             @AuthenticationPrincipal Jwt jwt
             ){
+        // JWT의 Keycloak 사용자 식별값(sub)으로 우리 DB의 사용자를 찾아 확정자로 기록한다.
         var userId = userAccountRepository.findByKeycloakSub(jwt.getSubject())
                 .map(UserAccount::getId)
                 .orElseThrow(() -> new AccessDeniedException("user_account에 없는 사용자"));

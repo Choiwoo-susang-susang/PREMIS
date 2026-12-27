@@ -17,12 +17,14 @@ import org.hibernate.annotations.ColumnDefault;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
+// 월별 마감 상태와 확정자, 확정일시를 저장하는 엔티티다.
 @Getter
 @Entity
 @Table(name = "month_close", schema = "app")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MonthClose extends BaseEntity {
 
+    // 마감 대상 월. 매월 1일로 저장하며 한 달에 한 행만 둔다.
     @Id
     private LocalDate month;
 
@@ -31,12 +33,15 @@ public class MonthClose extends BaseEntity {
     @Column(name = "status", nullable = false, length = 10)
     private MonthCloseStatus status = MonthCloseStatus.OPEN;
 
+    // 마감에 연결할 배치 실행 ID
     @Column(name = "batch_run_id")
     private Long batchRunId;
 
+    // 마감을 확정한 사용자 ID. 확정 전이거나 취소하면 null이다.
     @Column(name = "closed_by")
     private Long closedBy;
 
+    // 마감 확정일시. 확정 전이거나 취소하면 null이다.
     @Column(name = "closed_at")
     private OffsetDateTime closedAt;
 

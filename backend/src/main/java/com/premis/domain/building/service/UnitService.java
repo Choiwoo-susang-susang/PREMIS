@@ -3,6 +3,7 @@ package com.premis.domain.building.service;
 /*
  * 1217_김주형_호실 등록·조회·수정·사용 중지 생성
  * 1222_김주형_목표 임대료 저장, 임대 상태·공실 일수, 호실 상세 추가
+ * 1227_김암_호실 목록에 누적 공실 손실 추가
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
@@ -17,6 +18,7 @@ import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.building.repository.UnitRepository;
 import com.premis.domain.contract.dto.UnitLease;
 import com.premis.domain.contract.service.ContractPeriodService;
+import com.premis.domain.noi.service.NoiService;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
 import org.springframework.stereotype.Service;
@@ -38,13 +40,17 @@ public class UnitService {
     private final UnitRepository unitRepository;
     private final BuildingRepository buildingRepository;
     private final ContractPeriodService contractPeriodService;
+    private final NoiService noiService;
 
     public UnitService(UnitRepository unitRepository,
                        BuildingRepository buildingRepository,
-                       ContractPeriodService contractPeriodService) {
+                       ContractPeriodService contractPeriodService,
+                       NoiService noiService
+    ) {
         this.unitRepository = unitRepository;
         this.buildingRepository = buildingRepository;
         this.contractPeriodService = contractPeriodService;
+        this.noiService = noiService;
     }
 
     // 조건이 null이면 그 조건은 검사하지 않는다
@@ -54,11 +60,17 @@ public class UnitService {
         List<Unit> units = unitRepository.findByBuildingIdOrderByFloorDescUnitNoAsc(buildingId);
         LocalDate baseDate = contractPeriodService.findBaseDate(baseMonth);
         Map<Long, UnitLease> leases = contractPeriodService.findUnitLeases(units, baseDate);
-
         return units.stream()
                 .filter(unit -> floor == null || unit.getFloor() == floor)
                 .filter(unit -> active == null || unit.isActive() == active)
-                .map(unit -> UnitResponse.of(unit, leaseOf(unit, leases)))
+                .map(unit -> {
+                    var lease = leaseOf(unit, leases);
+                    // 임대 중이거나 사용 중지한 호실은 공실 시작일이 없어 누적 공실 손실이 null이다
+                    var loss = noiService.calculateCumulativeVacancyLoss(
+                            unit.getTargetRent(), lease.vacantSince(),baseDate
+                    );
+                    return UnitResponse.of(unit, lease, loss);
+                })
                 .filter(unit -> status == null || matchesStatus(unit.leaseStatus(), status))
                 .toList();
     }

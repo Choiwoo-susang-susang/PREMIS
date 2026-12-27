@@ -56,6 +56,7 @@ public class NoiServiceTest {
     @InjectMocks
     private NoiService noiService;
 
+    // 단건 조회와 기간 조회의 전대 손익이 같고, 값을 알 수 없으면 null인지 확인한다. (NOI, 지급액, 운영비 등록 여부, 기대 손익)
     @ParameterizedTest
     @CsvSource({
             "900,700,true,200",
@@ -180,6 +181,69 @@ public class NoiServiceTest {
         assertThat(result).isEqualTo(expected);
     }
 
+
+    // 평범한 값, 반올림, 100% 초과를 검증한다.
+    @ParameterizedTest
+    @CsvSource({
+            "70000000, 10000000, 100000000, 80.00",
+            "20000000, 0, 30000000, 66.67",
+            "90000000, 20000000, 100000000, 110.00"
+    })
+    void calculatesBreakevenOccupancyByAmounts (
+            BigDecimal leasePayment,
+            BigDecimal operatingExpense,
+            BigDecimal fullOccupancyIncome,
+            BigDecimal expected)
+    {
+        var result = noiService.calculateBreakevenOccupancy(leasePayment, operatingExpense, fullOccupancyIncome);
+        assertThat(result).isEqualTo(expected);
+    }
+
+    // 만실 수입이 0이거나 임대인 지급액을 모르면 null을 반환한다.
+    @ParameterizedTest
+    @CsvSource({
+            "70000000, 10000000, 0",
+            ", 10000000, 100000000"
+    })
+    void returnsNullBreakevenOccupancyWhenAmountIsUnknown(
+            BigDecimal leasePayment,
+            BigDecimal operatingExpense,
+            BigDecimal fullOccupancyIncome
+    )
+    {
+        var result = noiService.calculateBreakevenOccupancy(leasePayment, operatingExpense, fullOccupancyIncome);
+        assertThat(result).isNull();
+    }
+
+    // 달마다 실제 일수로 나눠 누적 손실을 구한다. (목표 임대료, 공실 시작일, 기준일, 기대 손실)
+    // 월말까지, 기준일이 월 중간, 원 미만 버림, 한 달 안, 하루, 해를 넘긴 공실, 목표 임대료 미입력 순서다.
+    @ParameterizedTest
+    @CsvSource({
+            "3000000, 2026-11-16, 2026-12-31, 4500000",
+            "3000000, 2026-11-16, 2026-12-10, 2467741",
+            "1000000, 2026-10-21, 2026-12-10, 1677418",
+            "3100000, 2026-12-05, 2026-12-20, 1600000",
+            "3100000, 2026-12-10, 2026-12-10, 100000",
+            "3100000, 2026-12-22, 2027-01-10, 2000000",
+            "0, 2026-11-16, 2026-12-31, 0"
+    })
+    void calculatesCumulativeVacancyLossByActualDays(
+            BigDecimal targetRent,
+            LocalDate vacantSince,
+            LocalDate baseDate,
+            BigDecimal expected
+    ) {
+        var result = noiService.calculateCumulativeVacancyLoss(targetRent, vacantSince, baseDate);
+        assertThat(result).isEqualByComparingTo(expected);
+    }
+
+    // 공실 시작일이 없으면(임대 중이면) 계산할 손실이 없으므로 null을 반환한다.
+    @Test
+    void returnsNullCumulativeVacancyLossWhenUnitIsNotVacant() {
+        var result = noiService.calculateCumulativeVacancyLoss(BigDecimal.valueOf(3_000_000), null, LocalDate.of(2026, 12, 31));
+        assertThat(result).isNull();
+    }
+
     // 전체 호실 수가 양수가 아니거나 공실 수가 유효 범위를 벗어나면 예외가 발생한다.
     @ParameterizedTest
     @CsvSource({"0, 0", "-1, 0", "10, -1", "10, 11"})
@@ -236,6 +300,7 @@ public class NoiServiceTest {
         assertThat(noiService.isComparable(null, null)).isFalse();
     }
 
+    // 운영비가 0원이고 등록 여부만 다른 KPI를 만든다.
     private BuildingMonthKpi kpiWithZeroExpense(Boolean registered) {
         return BuildingMonthKpi.builder()
                 .operatingExpense(BigDecimal.ZERO)
@@ -307,6 +372,7 @@ public class NoiServiceTest {
 
     }
 
+    // 건물과 월만 채운 KPI를 만든다.
     private BuildingMonthKpi createKpi(
             Long buildingId,
             LocalDate month
@@ -350,6 +416,7 @@ public class NoiServiceTest {
 
     }
 
+    // 시작 월과 종료 월이 같으면 해당 월만 조회한다.
     @Test
     void allowsSameStartAndEndMonth() {
         // given
@@ -365,7 +432,7 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository).findAllByBuildingIdAndMonthBetweenOrderByMonthAsc(buildingId, month, month);
     }
 
-    // 전월 대비 NOI가 증가하면 양수 증감액을 반환한다.
+    // 전월 대비 NOI가 증가하면 양수, 감소하면 음수, 같으면 0원을 반환한다.
     @ParameterizedTest
     @CsvSource({
             "10000000, 8000000, 2000000",
@@ -525,7 +592,7 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository).findByBuildingIdAndMonth(buildingId, december);
     }
 
-    //
+    // 건물 ID를 지정하면 해당 건물의 월별 KPI와 공실률을 반환한다.
     @Test
     void returnsKpisForSpecificBuilding() {
         // given
@@ -592,6 +659,7 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository).findAllByMonthBetweenOrderByMonthAsc(january, march);
     }
 
+    // 공실률을 계산할 수 있도록 호실 수까지 채운 KPI를 만든다.
     private BuildingMonthKpi createKpi(
             Long buildingId,
             LocalDate month,
@@ -606,6 +674,7 @@ public class NoiServiceTest {
                 .build();
     }
 
+    // 전체 건물 조회에서 기간 내 KPI가 없으면 빈 목록을 반환한다.
     @Test
     void returnsEmptyListWhenNoKpisFound() {
         // given
@@ -734,12 +803,14 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository, never()).save(any());
     }
 
+    // 저장·재집계 테스트에 공통으로 쓰는 입력값. NOI는 9,500,000원이다.
     private MonthlyKpiInput monthlyKpiInput() {
         return new MonthlyKpiInput(
                 1L, LocalDate.of(2026, 1, 1),
                 BigDecimal.valueOf(10_000_000), BigDecimal.valueOf(2_000_000),
                 BigDecimal.valueOf(500_000), BigDecimal.valueOf(3_000_000),
-                10, 2, true, BigDecimal.valueOf(7_000_000), true
+                10, 2, true, BigDecimal.valueOf(7_000_000), true,
+                BigDecimal.valueOf(15_000_000), BigDecimal.valueOf(2_000_000), 1
         );
     }
 
@@ -806,11 +877,13 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository, never()).save(any());
     }
 
+    // 아래 집계 테스트에서 함께 쓰는 건물과 기준월
     private final Long buildingId = 1L;
     private final YearMonth targetMonth = YearMonth.of(2026, 1);
     private final LocalDate monthStart = targetMonth.atDay(1);
     private final LocalDate monthEnd = targetMonth.atEndOfMonth();
 
+    // 저장소에서 집계한 수입, 비용, 호실 수와 등록 여부가 입력값에 그대로 담긴다.
     @Test
     void aggregatesMonthlyKpi() {
         //given
@@ -831,6 +904,12 @@ public class NoiServiceTest {
                 .thenReturn(true);
         when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
                 .thenReturn(true);
+        when(monthlyKpiAggregationRepository.findFullOccupancyIncome(buildingId))
+                .thenReturn(BigDecimal.valueOf(15_000_000));
+        when(monthlyKpiAggregationRepository.findVacancyLoss(buildingId, monthEnd))
+                .thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.countTargetMissingUnits(buildingId))
+                .thenReturn(1L);
 
         // when
         var result = noiService.aggregateMonthlyKpi(buildingId, targetMonth);
@@ -846,6 +925,9 @@ public class NoiServiceTest {
         assertThat(result.vacantUnits()).isEqualTo(2);
         assertThat(result.expenseRegistered()).isTrue();
         assertThat(result.masterLeaseRegistered()).isTrue();
+        assertThat(result.fullOccupancyIncome()).isEqualByComparingTo("15000000");
+        assertThat(result.vacancyLoss()).isEqualByComparingTo("2000000");
+        assertThat(result.targetMissingUnits()).isEqualTo(1);
     }
 
     // 운영비가 미등록된 경우 운영비는 0원이고 등록여부는 false이다.
@@ -924,6 +1006,12 @@ public class NoiServiceTest {
                 .thenReturn(10L);
         when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
                 .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.findFullOccupancyIncome(buildingId))
+                .thenReturn(BigDecimal.valueOf(10_000_000));
+        when(monthlyKpiAggregationRepository.findVacancyLoss(buildingId, monthEnd))
+                .thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.countTargetMissingUnits(buildingId))
+                .thenReturn(1L);
         when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
                 .thenReturn(true);
         when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
@@ -951,6 +1039,10 @@ public class NoiServiceTest {
         assertThat(result.getMasterLeaseRegistered()).isTrue();
         assertThat(result.getNoi()).isEqualByComparingTo("9000000");
         assertThat(result.getSubleaseProfit()).isEqualByComparingTo("5000000");
+        assertThat(result.getFullOccupancyIncome()).isEqualByComparingTo("10000000");
+        assertThat(result.getVacancyLoss()).isEqualByComparingTo("2000000");
+        assertThat(result.getTargetMissingUnits()).isEqualTo(1);
+        assertThat(result.getBreakevenOccupancy()).isEqualByComparingTo("70.00");
         verify(buildingMonthKpiRepository).existsByBuildingIdAndMonth(buildingId, monthStart);
         verify(buildingMonthKpiRepository).save(any(BuildingMonthKpi.class));
         verify(monthlyKpiAggregationRepository).findMonthlyOperatingExpense(buildingId, monthStart);
@@ -979,6 +1071,12 @@ public class NoiServiceTest {
                 .thenReturn(10L);
         when(monthlyKpiAggregationRepository.countVacantUnits(buildingId, monthEnd))
                 .thenReturn(2L);
+        when(monthlyKpiAggregationRepository.findFullOccupancyIncome(buildingId))
+                .thenReturn(BigDecimal.valueOf(10_000_000));
+        when(monthlyKpiAggregationRepository.findVacancyLoss(buildingId, monthEnd))
+                .thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.countTargetMissingUnits(buildingId))
+                .thenReturn(1L);
         when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(buildingId, monthStart))
                 .thenReturn(true);
         when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(buildingId, monthStart))
@@ -1000,6 +1098,10 @@ public class NoiServiceTest {
         assertThat(result).isSameAs(existingKpi);
         assertThat(result.getNoi()).isEqualByComparingTo("9000000");
         assertThat(result.getSubleaseProfit()).isEqualByComparingTo("5000000");
+        assertThat(result.getFullOccupancyIncome()).isEqualByComparingTo("10000000");
+        assertThat(result.getVacancyLoss()).isEqualByComparingTo("2000000");
+        assertThat(result.getTargetMissingUnits()).isEqualTo(1);
+        assertThat(result.getBreakevenOccupancy()).isEqualByComparingTo("70.00");
         assertThat(result.getOperatingExpense()).isEqualByComparingTo("3000000");
         assertThat(result.getLeasePayment()).isEqualByComparingTo("4000000");
         assertThat(result.getVacantUnits()).isEqualTo(2);
@@ -1137,6 +1239,7 @@ public class NoiServiceTest {
         verify(buildingMonthKpiRepository, never()).save(any());
     }
 
+    // 전월 KPI가 없으면 재집계해도 전월과 비교하지 않는다.
     @Test
     void recalculatesNoiChangeWhenPreviousKpiIsMissing() {
         var input = monthlyKpiInput();
@@ -1237,6 +1340,7 @@ public class NoiServiceTest {
         verify(monthlyKpiAggregationRepository).findMonthlyIncome(2L, monthStart);
     }
 
+    // 건물 한 곳의 집계 쿼리 결과를 가짜 값으로 준비한다.
     private void mockActiveBuildingKpi(Long id, long rent, long managementFee,
                                        long expense, long leasePayment, long units, long vacant, boolean expenseRegistered) {
         var income = mock(MonthlyKpiAggregationRepository.MonthlyIncomeProjection.class);
@@ -1249,6 +1353,9 @@ public class NoiServiceTest {
                 .thenReturn(BigDecimal.valueOf(leasePayment));
         when(monthlyKpiAggregationRepository.countTotalUnits(id)).thenReturn(units);
         when(monthlyKpiAggregationRepository.countVacantUnits(id, monthEnd)).thenReturn(vacant);
+        when(monthlyKpiAggregationRepository.findFullOccupancyIncome(id)).thenReturn(BigDecimal.valueOf(30_000_000));
+        when(monthlyKpiAggregationRepository.findVacancyLoss(id, monthEnd)).thenReturn(BigDecimal.valueOf(2_000_000));
+        when(monthlyKpiAggregationRepository.countTargetMissingUnits(id)).thenReturn(0L);
         when(monthlyKpiAggregationRepository.existsMonthlyLeasePayment(id, monthStart)).thenReturn(true);
         when(monthlyKpiAggregationRepository.existsMonthlyOperatingExpense(id, monthStart)).thenReturn(expenseRegistered);
     }
@@ -1291,6 +1398,7 @@ public class NoiServiceTest {
         verify(monthlyKpiAggregationRepository).existsMonthlyOperatingExpense(2L, monthStart);
     }
 
+    // 활성 건물 두 곳의 집계 결과를 준비하고 전월 KPI는 없는 상태로 둔다.
     private void mockTwoActiveBuildingsForPersistence() {
         mockTwoActiveBuildings();
         for (long id : List.of(1L, 2L)) {
@@ -1299,6 +1407,7 @@ public class NoiServiceTest {
         }
     }
 
+    // 활성 건물 두 곳과 각 건물의 집계 결과를 준비한다.
     private void mockTwoActiveBuildings() {
         when(buildingRepository.findAllActiveBuildingIds()).thenReturn(List.of(1L, 2L));
         mockActiveBuildingKpi(1L, 10_000_000, 2_000_000, 3_000_000, 4_000_000, 10L, 2L, true);
@@ -1306,6 +1415,7 @@ public class NoiServiceTest {
 
     }
 
+    // 당월 KPI가 이미 저장된 건물을 준비한다.
     private BuildingMonthKpi mockExistingMonthlyKpi(Long id) {
         var existing = BuildingMonthKpi.builder()
                 .buildingId(id)
@@ -1387,6 +1497,7 @@ public class NoiServiceTest {
         verifyNoInteractions(monthlyKpiAggregationRepository, buildingMonthKpiRepository);
     }
 
+    // 해당 월의 마감 상태를 원하는 값으로 준비한다.
     private void mockMonthClose(LocalDate month, MonthCloseStatus status) {
         when(monthCloseRepository.findById(month)).thenReturn(Optional.of(monthClose));
         when(monthClose.getStatus()).thenReturn(status);
@@ -1588,4 +1699,6 @@ public class NoiServiceTest {
 
         verifyNoInteractions(buildingRepository, buildingMonthKpiRepository);
     }
+
+
 }

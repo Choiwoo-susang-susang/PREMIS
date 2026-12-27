@@ -58,6 +58,7 @@ public class NoiControllerTest {
         Mockito.verifyNoInteractions(noiService);
     }
 
+    // 건물 ID를 지정하면 해당 건물의 월별 KPI를 반환한다.
     @Test
     void returnKpisForSpecificBuilding() throws Exception{
         // given
@@ -111,6 +112,7 @@ public class NoiControllerTest {
                 .andExpect(jsonPath("$[0].vacancyRate").value(20));
     }
 
+    // 건물 ID를 생략하면 전체 건물의 KPI를 반환한다.
     @Test
     void returnsKpisForAllBuildings() throws Exception {
         // given
@@ -153,6 +155,7 @@ public class NoiControllerTest {
                 .andExpect(jsonPath("$[1].vacancyRate").value(5));
     }
 
+    // 조회 결과가 없으면 오류가 아니라 빈 배열을 반환한다.
     @Test
     void returnsEmptyArrayWhenNoKpisFound() throws Exception {
         // given
@@ -171,6 +174,7 @@ public class NoiControllerTest {
                 .andExpect(jsonPath("$").isEmpty());
 
     }
+    // 시작 월이 종료 월보다 늦으면 400과 공통 오류 메시지를 반환한다.
     @Test
     void returnsBadRequestWhenStartMonthIsAfterEndMonth() throws Exception {
         // given
@@ -190,6 +194,7 @@ public class NoiControllerTest {
                 .andExpect(jsonPath("$.message").value(ErrorCode.INVALID_MONTH_RANGE.getMessage()));
     }
 
+    // 시작 월과 종료 월이 같아도 정상 조회된다.
     @Test
     void returnsKpisWhenStartAndEndMonthAreSame() throws Exception {
         // given

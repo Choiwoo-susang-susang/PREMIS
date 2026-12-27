@@ -3,6 +3,7 @@ package com.premis.domain.building.service;
 /*
  * 1217_김주형_호실 등록·수정·사용 중지 규칙 테스트 생성
  * 1222_김주형_목표 임대료 저장, 호실 목록·상세 테스트 추가
+ * 1227_김암_호실별 누적 공실 손실 테스트 추가
  */
 
 import com.premis.domain.building.dto.UnitDetailResponse;
@@ -16,6 +17,7 @@ import com.premis.domain.building.repository.UnitRepository;
 import com.premis.domain.contract.dto.UnitContract;
 import com.premis.domain.contract.dto.UnitLease;
 import com.premis.domain.contract.service.ContractPeriodService;
+import com.premis.domain.noi.service.NoiService;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -51,6 +53,8 @@ class UnitServiceTest {
     private BuildingRepository buildingRepository;
     @Mock
     private ContractPeriodService contractPeriodService;
+    @Mock
+    private NoiService noiService;
     @InjectMocks
     private UnitService unitService;
 
@@ -166,6 +170,43 @@ class UnitServiceTest {
     }
 
     @Test
+    @DisplayName("누적 공실 손실은 호실마다 자기 목표 임대료와 공실 시작일로 계산하고 임대 중이거나 사용 중지한 호실은 비운다")
+    void calculatesVacancyLossForEachUnit() {
+        LocalDate vacantSince = LocalDate.of(2026, 11, 16);
+        UnitLease longVacant = new UnitLease(UnitStatus.VACANT, null, false, vacantSince, 36L);
+        Unit leased = unit(10L, "101", "1000000");
+        Unit vacant = unit(11L, "102", "2000000");
+        Unit older = unit(12L, "103", "3000000");
+        Unit inactive = unit(13L, "104", "4000000");
+        inactive.changeActive(false);
+        List<Unit> units = List.of(leased, vacant, older, inactive);
+        when(buildingRepository.findById(1L)).thenReturn(Optional.of(building));
+        when(unitRepository.findByBuildingIdOrderByFloorDescUnitNoAsc(1L)).thenReturn(units);
+        when(contractPeriodService.findBaseDate(null)).thenReturn(TODAY);
+        when(contractPeriodService.findUnitLeases(units, TODAY))
+                .thenReturn(Map.of(10L, LEASED, 11L, VACANT, 12L, longVacant, 13L, VACANT));
+        when(noiService.calculateCumulativeVacancyLoss(new BigDecimal("1000000"), null, TODAY)).thenReturn(null);
+        when(noiService.calculateCumulativeVacancyLoss(new BigDecimal("2000000"), VACANT.vacantSince(), TODAY))
+                .thenReturn(new BigDecimal("1354839"));
+        when(noiService.calculateCumulativeVacancyLoss(new BigDecimal("3000000"), vacantSince, TODAY))
+                .thenReturn(new BigDecimal("3532258"));
+        when(noiService.calculateCumulativeVacancyLoss(new BigDecimal("4000000"), null, TODAY)).thenReturn(null);
+
+        assertThat(unitService.getUnits(1L, null, null, null, null))
+                .extracting(UnitResponse::cumulativeVacancyLoss)
+                .containsExactly(null, new BigDecimal("1354839"), new BigDecimal("3532258"), null);
+    }
+
+    @Test
+    @DisplayName("호실이 없는 건물은 빈 목록을 돌려준다")
+    void returnsEmptyListWhenBuildingHasNoUnits() {
+        when(buildingRepository.findById(1L)).thenReturn(Optional.of(building));
+        when(unitRepository.findByBuildingIdOrderByFloorDescUnitNoAsc(1L)).thenReturn(List.of());
+
+        assertThat(unitService.getUnits(1L, null, null, null, null)).isEmpty();
+    }
+
+    @Test
     @DisplayName("호실 상세는 기준월의 임대 상태와 진행 중인 계약을 함께 돌려주고 미수는 비운다")
     void getsUnitDetail() {
         Unit unit = unit(10L, "101");
@@ -206,7 +247,11 @@ class UnitServiceTest {
     }
 
     private Unit unit(Long id, String unitNo) {
-        Unit unit = new Unit(building, unitNo, 1, new BigDecimal("66.00"), BigDecimal.ZERO);
+        return unit(id, unitNo, "0");
+    }
+
+    private Unit unit(Long id, String unitNo, String targetRent) {
+        Unit unit = new Unit(building, unitNo, 1, new BigDecimal("66.00"), new BigDecimal(targetRent));
         ReflectionTestUtils.setField(unit, "id", id);
         return unit;
     }
