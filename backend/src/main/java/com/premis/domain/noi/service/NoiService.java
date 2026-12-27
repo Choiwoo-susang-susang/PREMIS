@@ -88,7 +88,7 @@ public class NoiService {
     }
 
     // 누적 공실 손실은 공실 시작일부터 기준일까지 비어 있어서 받지 못한 목표 임대료다. 두 날짜를 모두 포함한다.
-    // 달마다 비어 있던 일수를 그 달의 실제 일수로 나눠 원 단위로 반올림한 뒤 더한다. (반올림 방식은 팀 결정 전 임시 기준)
+    // 달마다 비어 있던 일수를 그 달의 실제 일수로 나눠 원 미만은 버린 뒤 더한다. (월 청구·임대인 지급액과 같은 기준)
     public BigDecimal calculateCumulativeVacancyLoss(
             BigDecimal targetRent, LocalDate vacantSince, LocalDate baseDate
     ) {
@@ -109,7 +109,7 @@ public class NoiService {
             // 이 달의 손실을 구해 합계에 더한다.
             var monthlyLoss = BigDecimal.valueOf(days)
                     .multiply(targetRent)
-                    .divide(BigDecimal.valueOf(month.lengthOfMonth()), 0, RoundingMode.HALF_UP);
+                    .divide(BigDecimal.valueOf(month.lengthOfMonth()), 0, RoundingMode.DOWN);
             total = total.add(monthlyLoss);
             month = month.plusMonths(1);
         }
