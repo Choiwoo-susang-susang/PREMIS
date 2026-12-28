@@ -3,6 +3,7 @@ package com.premis.domain.contract.repository;
 /*
  * 1222_백종민_결재로 올린 새 계약 조건을 저장하고 찾는 저장소 추가
  * 1223_백종민_결재함 목록에 보여 줄 결재 종류와 건물·호실·임차인 조회 추가
+ * 1228_김주형_계약 상세에 보여 줄 변경 이력 조회 추가
  */
 
 import java.util.Optional;
@@ -18,6 +19,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.premis.domain.contract.dto.ContractChangeHistory;
 import com.premis.domain.contract.dto.ContractChangeSummary;
 
 public interface ContractChangeRequestRepository extends JpaRepository<ContractChangeRequest, Long> {
@@ -36,4 +38,18 @@ public interface ContractChangeRequestRepository extends JpaRepository<ContractC
             where r.approvalId in :approvalIds
             """)
     List<ContractChangeSummary> findSummaries(@Param("approvalIds") Collection<Long> approvalIds);
+
+    // 최근에 올린 것부터. 승인 대기, 반려, 기각된 것도 함께 찾는다
+    @Query("""
+            select new com.premis.domain.contract.dto.ContractChangeHistory(
+                a.id, r.changeType, a.status, r.newStart, r.newEnd, r.newRent,
+                q.name, s.name, a.rejectReason, a.createdAt, a.decidedAt)
+            from ContractChangeRequest r
+            join Approval a on a.id = r.approvalId
+            join UserAccount q on q.id = a.requesterId
+            join UserAccount s on s.id = a.assigneeId
+            where r.contractId = :contractId
+            order by a.id desc
+            """)
+    List<ContractChangeHistory> findHistories(@Param("contractId") Long contractId);
 }

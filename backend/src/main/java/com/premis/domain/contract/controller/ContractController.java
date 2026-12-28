@@ -4,17 +4,26 @@ package com.premis.domain.contract.controller;
  * 1223_김주형_관리비 항목 목록 API 생성 (API-32)
  * 1223_김주형_계약 등록 API 추가 (API-33)
  * 1224_김주형_계약서 첨부, 다운로드 API 추가 (API-85, 86)
+ * 1227_김주형_계약 목록 API 추가 (API-34)
+ * 1228_김주형_계약 상세 API 추가 (API-35)
  */
 
 import com.premis.domain.contract.dto.ContractCreateRequest;
 import com.premis.domain.contract.dto.ContractCreateResponse;
+import com.premis.domain.contract.dto.ContractDetailResponse;
 import com.premis.domain.contract.dto.ContractFile;
 import com.premis.domain.contract.dto.ContractFileResponse;
+import com.premis.domain.contract.dto.ContractResponse;
+import com.premis.domain.contract.dto.ContractSearchCondition;
 import com.premis.domain.contract.dto.MgmtFeeItemResponse;
 import com.premis.domain.contract.service.ContractFileService;
+import com.premis.domain.contract.service.ContractQueryService;
 import com.premis.domain.contract.service.ContractService;
 import com.premis.global.common.ApiResponse;
+import com.premis.global.common.PageResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -41,16 +50,32 @@ public class ContractController {
 
     private final ContractService contractService;
     private final ContractFileService contractFileService;
+    private final ContractQueryService contractQueryService;
 
-    public ContractController(ContractService contractService, ContractFileService contractFileService) {
+    public ContractController(ContractService contractService, ContractFileService contractFileService,
+                              ContractQueryService contractQueryService) {
         this.contractService = contractService;
         this.contractFileService = contractFileService;
+        this.contractQueryService = contractQueryService;
     }
 
     @GetMapping("/api/mgmt-fee-items")
     public ApiResponse<List<MgmtFeeItemResponse>> getMgmtFeeItems(
             @RequestParam(required = false) Boolean isActive) {
         return ApiResponse.ok(contractService.getMgmtFeeItems(isActive));
+    }
+
+    @GetMapping("/api/contracts")
+    public ApiResponse<PageResponse<ContractResponse>> getContracts(
+            ContractSearchCondition condition,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return ApiResponse.ok(contractQueryService.getContracts(condition, page, size));
+    }
+
+    @GetMapping("/api/contracts/{contractId}")
+    public ApiResponse<ContractDetailResponse> getContract(@PathVariable Long contractId) {
+        return ApiResponse.ok(contractQueryService.getContract(contractId));
     }
 
     @PostMapping("/api/contracts")

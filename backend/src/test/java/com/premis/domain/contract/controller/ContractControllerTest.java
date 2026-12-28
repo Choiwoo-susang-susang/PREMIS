@@ -4,13 +4,18 @@ package com.premis.domain.contract.controller;
  * 1223_김주형_관리비 항목 목록 API 응답과 권한 테스트 생성
  * 1223_김주형_계약 등록 API 응답, 입력 검사, 권한 테스트 추가
  * 1224_김주형_계약서 첨부, 다운로드 API 테스트 추가
+ * 1227_김주형_계약 목록 API 테스트 추가
+ * 1228_김주형_계약 상세 API 테스트 추가
  */
 
 import com.premis.domain.contract.dto.ContractCreateResponse;
 import com.premis.domain.contract.dto.ContractFile;
 import com.premis.domain.contract.dto.ContractFileResponse;
+import com.premis.domain.contract.dto.ContractSearchCondition;
 import com.premis.domain.contract.dto.MgmtFeeItemResponse;
+import com.premis.domain.contract.entity.ContractStatus;
 import com.premis.domain.contract.service.ContractFileService;
+import com.premis.domain.contract.service.ContractQueryService;
 import com.premis.domain.contract.service.ContractService;
 import com.premis.global.config.CorsConfig;
 import com.premis.global.exception.BusinessException;
@@ -34,6 +39,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,6 +74,8 @@ class ContractControllerTest {
     private ContractService contractService;
     @MockitoBean
     private ContractFileService contractFileService;
+    @MockitoBean
+    private ContractQueryService contractQueryService;
 
     @Test
     @DisplayName("사용 중인 관리비 항목을 과세 여부와 함께 돌려준다")
@@ -199,6 +207,39 @@ class ContractControllerTest {
         assertThat(ContentDisposition.parse(disposition).getFilename()).isEqualTo("계약서_10.pdf");
         mockMvc.perform(get("/api/contracts/11/file").with(role("PM")))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("계약 목록은 보낸 조건만 채워 조회하고, 쪽 크기는 20이 기본이다")
+    void searchesContracts() throws Exception {
+        mockMvc.perform(get("/api/contracts").param("buildingId", "1").param("status", "ACTIVE")
+                        .param("from", "2027-01-01").with(role("ACCOUNTANT")))
+                .andExpect(status().isOk());
+        verify(contractQueryService).getContracts(new ContractSearchCondition(
+                1L, null, ContractStatus.ACTIVE, null, null, LocalDate.of(2027, 1, 1), null), 0, 20);
+    }
+
+    @Test
+    @DisplayName("없는 상태나 음수 쪽 번호면 400, 관리자면 403을 받는다")
+    void rejectsInvalidSearch() throws Exception {
+        mockMvc.perform(get("/api/contracts").param("status", "UNKNOWN").with(role("PM")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/contracts").param("page", "-1").with(role("PM")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/contracts").with(role("ADMIN")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(contractQueryService);
+    }
+
+    @Test
+    @DisplayName("계약 상세는 회계도 볼 수 있고, 없는 계약이면 404, 관리자면 403을 받는다")
+    void getsContract() throws Exception {
+        when(contractQueryService.getContract(99L))
+                .thenThrow(new BusinessException(ErrorCode.CONTRACT_NOT_FOUND));
+
+        mockMvc.perform(get("/api/contracts/1").with(role("ACCOUNTANT"))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/contracts/99").with(role("PM"))).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/contracts/1").with(role("ADMIN"))).andExpect(status().isForbidden());
     }
 
     private RequestPostProcessor role(String role) {

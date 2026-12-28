@@ -5,6 +5,7 @@ package com.premis.domain.contract.repository;
  * 1222_김주형_호실의 전체 계약 기간 조회 추가
  * 1222_김주형_임차인의 끝나지 않은 계약 확인 추가
  * 1223_백종민_같은 호실에 기간이 겹치는 조건이 있는지 확인하는 조회 추가
+ * 1227_김주형_여러 계약의 조건을 한 번에 찾는 조회 추가
  */
 
 import com.premis.domain.contract.entity.ContractTerm;
@@ -21,6 +22,8 @@ public interface ContractTermRepository extends JpaRepository<ContractTerm, Long
     List<ContractTerm> findByUnitIdIn(Collection<Long> unitIds);
 
     List<ContractTerm> findByContractIdOrderByStartDateAsc(Long contractId);
+
+    List<ContractTerm> findByContractIdInOrderByStartDateAsc(Collection<Long> contractIds);
 
     boolean existsByUnitIdInAndEndDateGreaterThanEqual(Collection<Long> unitIds, LocalDate date);
 
