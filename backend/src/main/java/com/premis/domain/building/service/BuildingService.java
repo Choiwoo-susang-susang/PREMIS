@@ -3,8 +3,10 @@ package com.premis.domain.building.service;
 /*
  * 1217_김주형_건물 등록·조회·수정·사용 중지, 소유주 목록 생성
  * 1222_김주형_건물 등록 때 호실 자동 생성, 스태킹 플랜, 즐겨찾기·만기 예정 수 추가
+ * 1228_김주형_건물 상세에 마스터리스 요약 추가
  */
 
+import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.building.dto.ActiveResponse;
 import com.premis.domain.building.dto.BuildingCreateRequest;
 import com.premis.domain.building.dto.BuildingCreateResponse;
@@ -12,6 +14,7 @@ import com.premis.domain.building.dto.BuildingDetailResponse;
 import com.premis.domain.building.dto.BuildingListResponse;
 import com.premis.domain.building.dto.BuildingResponse;
 import com.premis.domain.building.dto.BuildingSaveRequest;
+import com.premis.domain.building.dto.CurrentMasterLease;
 import com.premis.domain.building.dto.DistrictSummary;
 import com.premis.domain.building.dto.IdResponse;
 import com.premis.domain.building.dto.OwnerResponse;
@@ -27,6 +30,8 @@ import com.premis.domain.building.repository.OwnerRepository;
 import com.premis.domain.building.repository.UnitRepository;
 import com.premis.domain.contract.dto.UnitLease;
 import com.premis.domain.contract.service.ContractPeriodService;
+import com.premis.domain.masterlease.entity.MasterLease;
+import com.premis.domain.masterlease.repository.MasterLeaseRepository;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
 import org.springframework.stereotype.Service;
@@ -35,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -49,23 +55,27 @@ import java.util.stream.Collectors;
 public class BuildingService {
 
     private static final String NO_DISTRICT = "미지정";
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final BuildingRepository buildingRepository;
     private final OwnerRepository ownerRepository;
     private final UnitRepository unitRepository;
     private final ContractPeriodService contractPeriodService;
     private final FavoriteBuildingService favoriteBuildingService;
+    private final MasterLeaseRepository masterLeaseRepository;
 
     public BuildingService(BuildingRepository buildingRepository,
                            OwnerRepository ownerRepository,
                            UnitRepository unitRepository,
                            ContractPeriodService contractPeriodService,
-                           FavoriteBuildingService favoriteBuildingService) {
+                           FavoriteBuildingService favoriteBuildingService,
+                           MasterLeaseRepository masterLeaseRepository) {
         this.buildingRepository = buildingRepository;
         this.ownerRepository = ownerRepository;
         this.unitRepository = unitRepository;
         this.contractPeriodService = contractPeriodService;
         this.favoriteBuildingService = favoriteBuildingService;
+        this.masterLeaseRepository = masterLeaseRepository;
     }
 
     public BuildingListResponse getBuildings(String keyword, String district, boolean favoriteOnly, Boolean active,
@@ -96,9 +106,12 @@ public class BuildingService {
         Integer floorMax = units.stream().map(Unit::getFloor).max(Comparator.naturalOrder()).orElse(null);
         BigDecimal totalArea = units.stream().map(Unit::getArea).reduce(BigDecimal.ZERO, BigDecimal::add);
 
+        List<MasterLease> masterLeases = masterLeaseRepository.findByBuilding(buildingId, null);
+
         return new BuildingDetailResponse(building.getId(), building.getOwner().getId(),
                 building.getOwner().getName(), building.getName(), building.getAddress(), building.getDistrict(),
-                building.isActive(), floorMin, floorMax, totalArea, units.size(), countVacant(leases.values()));
+                building.isActive(), floorMin, floorMax, totalArea, units.size(), countVacant(leases.values()),
+                findCurrentLease(masterLeases), findPendingStatus(masterLeases));
     }
 
     public StackingResponse getStacking(Long buildingId, YearMonth baseMonth) {
@@ -160,6 +173,26 @@ public class BuildingService {
 
     public List<OwnerResponse> getOwners(Boolean active) {
         return ownerRepository.search(active).stream().map(OwnerResponse::from).toList();
+    }
+
+    // 승인됐고 오늘이 계약 기간 안에 있는 마스터리스. 없으면 null
+    private CurrentMasterLease findCurrentLease(List<MasterLease> masterLeases) {
+        LocalDate today = LocalDate.now(SEOUL);
+        return masterLeases.stream()
+                .filter(lease -> lease.isEffectiveOn(today))
+                .findFirst()
+                .map(CurrentMasterLease::from)
+                .orElse(null);
+    }
+
+    // 승인 대기가 있으면 PENDING, 없으면 가장 최근에 올린 것이 반려됐을 때만 REJECTED
+    private ApprovalStatus findPendingStatus(List<MasterLease> masterLeases) {
+        List<ApprovalStatus> statuses = masterLeases.stream().map(MasterLease::getApprovalStatus).toList();
+        if (statuses.contains(ApprovalStatus.PENDING)) {
+            return ApprovalStatus.PENDING;
+        }
+        boolean latestRejected = !statuses.isEmpty() && statuses.getFirst() == ApprovalStatus.REJECTED;
+        return latestRejected ? ApprovalStatus.REJECTED : null;
     }
 
     // 층수, 층당 호실 수, 호실 면적은 셋 다 있거나 셋 다 비어 있어야 한다
