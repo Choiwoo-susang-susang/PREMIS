@@ -69,9 +69,11 @@ public enum ErrorCode {
     CONTRACT_FILE_NOT_FOUND(HttpStatus.NOT_FOUND, "첨부된 계약서가 없습니다."),
 
     // 마스터리스 오류 코드
+    MASTER_LEASE_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 마스터리스를 찾을 수 없습니다."),
     BUILDING_INACTIVE(HttpStatus.CONFLICT, "사용 중지된 건물에는 마스터리스를 등록할 수 없습니다."),
     MASTER_LEASE_PENDING(HttpStatus.CONFLICT, "이 건물에 승인 대기 중인 마스터리스가 있습니다."),
     MASTER_LEASE_OVERLAP(HttpStatus.CONFLICT, "이 건물에 기간이 겹치는 마스터리스가 있습니다."),
+    MASTER_LEASE_DISMISSED(HttpStatus.CONFLICT, "기각된 마스터리스에는 계약서를 첨부할 수 없습니다."),
 
     // 계약 승인 반영 오류 코드
     CONTRACT_PERIOD_OVERLAP(HttpStatus.CONFLICT, "같은 호실에 기간이 겹치는 계약이 있습니다."),
