@@ -5,6 +5,7 @@ package com.premis.domain.contract.controller;
  * 1223_김주형_계약 등록 API 응답, 입력 검사, 권한 테스트 추가
  * 1224_김주형_계약서 첨부, 다운로드 API 테스트 추가
  * 1227_김주형_계약 목록 API 테스트 추가
+ * 1228_김주형_계약 상세 API 테스트 추가
  */
 
 import com.premis.domain.contract.dto.ContractCreateResponse;
@@ -228,6 +229,17 @@ class ContractControllerTest {
         mockMvc.perform(get("/api/contracts").with(role("ADMIN")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(contractQueryService);
+    }
+
+    @Test
+    @DisplayName("계약 상세는 회계도 볼 수 있고, 없는 계약이면 404, 관리자면 403을 받는다")
+    void getsContract() throws Exception {
+        when(contractQueryService.getContract(99L))
+                .thenThrow(new BusinessException(ErrorCode.CONTRACT_NOT_FOUND));
+
+        mockMvc.perform(get("/api/contracts/1").with(role("ACCOUNTANT"))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/contracts/99").with(role("PM"))).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/contracts/1").with(role("ADMIN"))).andExpect(status().isForbidden());
     }
 
     private RequestPostProcessor role(String role) {

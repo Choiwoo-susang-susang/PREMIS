@@ -5,10 +5,12 @@ package com.premis.domain.contract.controller;
  * 1223_김주형_계약 등록 API 추가 (API-33)
  * 1224_김주형_계약서 첨부, 다운로드 API 추가 (API-85, 86)
  * 1227_김주형_계약 목록 API 추가 (API-34)
+ * 1228_김주형_계약 상세 API 추가 (API-35)
  */
 
 import com.premis.domain.contract.dto.ContractCreateRequest;
 import com.premis.domain.contract.dto.ContractCreateResponse;
+import com.premis.domain.contract.dto.ContractDetailResponse;
 import com.premis.domain.contract.dto.ContractFile;
 import com.premis.domain.contract.dto.ContractFileResponse;
 import com.premis.domain.contract.dto.ContractResponse;
@@ -69,6 +71,11 @@ public class ContractController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         return ApiResponse.ok(contractQueryService.getContracts(condition, page, size));
+    }
+
+    @GetMapping("/api/contracts/{contractId}")
+    public ApiResponse<ContractDetailResponse> getContract(@PathVariable Long contractId) {
+        return ApiResponse.ok(contractQueryService.getContract(contractId));
     }
 
     @PostMapping("/api/contracts")

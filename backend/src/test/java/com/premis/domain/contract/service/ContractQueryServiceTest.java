@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 })
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Import({JpaAuditingConfig.class, ContractQueryService.class})
+@Import({JpaAuditingConfig.class, ContractQueryService.class, ContractConditionService.class})
 class ContractQueryServiceTest {
 
     private static final LocalDate TODAY = LocalDate.now(ZoneId.of("Asia/Seoul"));
