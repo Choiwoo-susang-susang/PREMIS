@@ -1,7 +1,7 @@
 package com.premis.batch.job;
 
 /*
- * 1229_김주형_한 달치 청구 배치 테스트 생성
+ * 1229_김주형_월 청구 Job 실행과 실행 이력 테스트 생성
  */
 
 import com.premis.batch.admin.BatchRun;
@@ -10,13 +10,13 @@ import com.premis.batch.admin.BatchRunStatus;
 import com.premis.domain.billing.service.BillingService;
 import com.premis.domain.contract.entity.ContractTerm;
 import com.premis.domain.contract.repository.ContractTermRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -29,24 +29,24 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
-@ExtendWith(MockitoExtension.class)
-class MonthlyBillingJobTest {
+@SpringBootTest(properties = {
+        "spring.jpa.properties.hibernate.hbm2ddl.create_namespaces=true",
+        "spring.jpa.properties.hibernate.auto_quote_keyword=true"
+})
+@ActiveProfiles("test")
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
+class MonthlyBillingJobRunnerTest {
 
     private static final YearMonth DECEMBER = YearMonth.of(2026, 12);
 
-    @Mock
-    private ContractTermRepository contractTermRepository;
-    @Mock
-    private BillingService billingService;
-    @Mock
+    @Autowired
+    private MonthlyBillingJobRunner monthlyBillingJobRunner;
+    @Autowired
     private BatchRunRepository batchRunRepository;
-    @InjectMocks
-    private MonthlyBillingJob monthlyBillingJob;
-
-    @BeforeEach
-    void setUp() {
-        given(batchRunRepository.save(any(BatchRun.class))).willAnswer(call -> call.getArgument(0));
-    }
+    @MockitoBean
+    private ContractTermRepository contractTermRepository;
+    @MockitoBean
+    private BillingService billingService;
 
     @Test
     @DisplayName("조건을 계약별로 묶어 청구하고, 청구서를 만든 건수를 남긴다")
@@ -58,12 +58,12 @@ class MonthlyBillingJobTest {
         given(billingService.createInvoice(eq(List.of(before, after)), eq(DECEMBER), any())).willReturn(true);
         given(billingService.createInvoice(eq(List.of(zero)), eq(DECEMBER), any())).willReturn(false);
 
-        BatchRun result = monthlyBillingJob.run(DECEMBER, null);
+        BatchRun saved = runAndFind(null);
 
-        assertThat(result.getStatus()).isEqualTo(BatchRunStatus.SUCCESS);
-        assertThat(result.getProcessedCount()).isEqualTo(1);
-        assertThat(result.getTargetMonth()).isEqualTo(LocalDate.of(2026, 12, 1));
-        assertThat(result.getEndedAt()).isNotNull();
+        verify(billingService).createInvoice(List.of(before, after), DECEMBER, saved.getId());
+        assertThat(saved.getStatus()).isEqualTo(BatchRunStatus.SUCCESS);
+        assertThat(saved.getProcessedCount()).isEqualTo(1);
+        assertThat(saved.getEndedAt()).isNotNull();
     }
 
     @Test
@@ -76,11 +76,11 @@ class MonthlyBillingJobTest {
                 .willThrow(new IllegalStateException("호실 없음"));
         given(billingService.createInvoice(eq(List.of(normal)), eq(DECEMBER), any())).willReturn(true);
 
-        BatchRun result = monthlyBillingJob.run(DECEMBER, null);
+        BatchRun saved = runAndFind(null);
 
-        verify(billingService).createInvoice(eq(List.of(normal)), eq(DECEMBER), any());
-        assertThat(result.getStatus()).isEqualTo(BatchRunStatus.FAILED);
-        assertThat(result.getErrorMessage()).contains("1건 청구").contains("[1]");
+        verify(billingService).createInvoice(List.of(normal), DECEMBER, saved.getId());
+        assertThat(saved.getStatus()).isEqualTo(BatchRunStatus.FAILED);
+        assertThat(saved.getErrorMessage()).isEqualTo("1건 청구, 청구하지 못한 계약 번호: [1]");
     }
 
     @Test
@@ -88,11 +88,26 @@ class MonthlyBillingJobTest {
     void recordsFailureOfSearch() {
         given(contractTermRepository.findBillable(any(), any())).willThrow(new IllegalStateException("DB 연결 끊김"));
 
-        BatchRun result = monthlyBillingJob.run(DECEMBER, 9L);
+        BatchRun saved = runAndFind(9L);
 
-        assertThat(result.getStatus()).isEqualTo(BatchRunStatus.FAILED);
-        assertThat(result.getErrorMessage()).contains("DB 연결 끊김");
-        assertThat(result.getTriggeredBy()).isEqualTo(9L);
+        assertThat(saved.getStatus()).isEqualTo(BatchRunStatus.FAILED);
+        assertThat(saved.getErrorMessage()).contains("DB 연결 끊김");
+        assertThat(saved.getTriggeredBy()).isEqualTo(9L);
+    }
+
+    @Test
+    @DisplayName("같은 달을 다시 실행해도 거부되지 않고 이력이 새로 쌓인다")
+    void allowsRunningSameMonthAgain() {
+        BatchRun first = runAndFind(null);
+        BatchRun second = runAndFind(null);
+
+        assertThat(second.getId()).isNotEqualTo(first.getId());
+        assertThat(second.getStatus()).isEqualTo(BatchRunStatus.SUCCESS);
+    }
+
+    private BatchRun runAndFind(Long triggeredBy) {
+        Long id = monthlyBillingJobRunner.run(DECEMBER, triggeredBy).getId();
+        return batchRunRepository.findById(id).orElseThrow();
     }
 
     private void givenBillable(ContractTerm... terms) {
