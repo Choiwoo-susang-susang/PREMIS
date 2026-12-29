@@ -7,6 +7,7 @@ package com.premis.batch.job;
 import com.premis.batch.admin.BatchRunRepository;
 import com.premis.batch.admin.BatchRunStatus;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
+import com.premis.domain.noi.service.MonthCloseService;
 import com.premis.domain.noi.service.NoiService;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
@@ -42,6 +43,9 @@ class MonthCloseJobRunnerTest {
 
     @MockitoBean
     private NoiService noiService;
+
+    @MockitoBean
+    private MonthCloseService monthCloseService;
 
     // 집계가 끝나면 성공 상태와 집계한 건물 수가 이력에 저장된다.
     @Test

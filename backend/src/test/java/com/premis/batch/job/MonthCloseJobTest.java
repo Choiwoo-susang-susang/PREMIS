@@ -3,6 +3,7 @@
  */
 package com.premis.batch.job;
 
+import com.premis.domain.noi.service.MonthCloseService;
 import com.premis.domain.noi.service.NoiService;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
@@ -35,6 +36,9 @@ class MonthCloseJobTest {
     @MockitoBean
     private NoiService noiService;
 
+    @MockitoBean
+    private MonthCloseService monthCloseService;
+
     // 파라미터로 넘긴 달을 집계하고 정상적으로 끝나는지 확인한다.
     @Test
     void aggregatesTargetMonth() throws Exception {
@@ -51,10 +55,10 @@ class MonthCloseJobTest {
 
         run("2026-10");
 
-        var order = inOrder(noiService);
-        order.verify(noiService).prepareMonthClose(month);
+        var order = inOrder(monthCloseService, noiService);
+        order.verify(monthCloseService).prepareMonthClose(month);
         order.verify(noiService).aggregateAndSaveAllMonthlyKpis(month);
-        order.verify(noiService).reviewMonthClose(month, null);
+        order.verify(monthCloseService).reviewMonthClose(month, null);
     }
 
     // 이미 확정된 달이라 집계가 거부되면 Job이 실패로 끝나는지 확인한다.

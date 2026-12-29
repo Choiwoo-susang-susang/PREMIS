@@ -42,7 +42,7 @@ class MonthCloseTest {
         monthClose.confirm(10L);
         monthClose.cancel();
 
-        assertThat(monthClose.getStatus()).isEqualTo(MonthCloseStatus.OPEN);
+        assertThat(monthClose.getStatus()).isEqualTo(MonthCloseStatus.REVIEW);
         assertThat(monthClose.getClosedBy()).isNull();
         assertThat(monthClose.getClosedAt()).isNull();
     }

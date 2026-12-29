@@ -4,6 +4,7 @@
 
 package com.premis.batch.job;
 
+import com.premis.domain.noi.service.MonthCloseService;
 import com.premis.domain.noi.service.NoiService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.job.Job;
@@ -39,14 +40,14 @@ public class MonthCloseJobConfig {
     @Bean
     public Step monthClosePrepareStep(
             JobRepository jobRepository,
-            NoiService noiService
+            MonthCloseService monthCloseService
     ) {
         return new StepBuilder("monthClosePrepareStep", jobRepository)
                 .tasklet((contribution, chunkContext) -> {
                     var params = chunkContext.getStepContext()
                             .getJobParameters();
                     var targetMonth = YearMonth.parse((String) params.get("targetMonth"));
-                    noiService.prepareMonthClose(targetMonth);
+                    monthCloseService.prepareMonthClose(targetMonth);
                     return RepeatStatus.FINISHED;
                 })
                 .build();
@@ -75,8 +76,7 @@ public class MonthCloseJobConfig {
     @Bean
     public Step monthCloseReviewStep(
             JobRepository jobRepository,
-            NoiService noiService
-            ) {
+            MonthCloseService monthCloseService) {
         return new StepBuilder("monthCloseReviewStep", jobRepository)
                 .tasklet((contribution, chunkContext) ->
                 {
@@ -85,7 +85,7 @@ public class MonthCloseJobConfig {
                     var month = (String)params.get("targetMonth");
                     var targetMonth = YearMonth.parse(month);
                     var batchRunId = (Long) params.get("batchRunId");
-                    noiService.reviewMonthClose(targetMonth, batchRunId);
+                    monthCloseService.reviewMonthClose(targetMonth, batchRunId);
                     return RepeatStatus.FINISHED;
                 })
                 .build();

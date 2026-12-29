@@ -7,7 +7,7 @@ package com.premis.batch.job;
 import com.premis.batch.admin.BatchRunStatus;
 import com.premis.domain.noi.entity.MonthCloseStatus;
 import com.premis.domain.noi.repository.MonthCloseRepository;
-import com.premis.domain.noi.service.NoiService;
+import com.premis.domain.noi.service.MonthCloseService;
 import com.premis.global.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,7 +34,7 @@ class MonthCloseJobFlowTest {
     private MonthCloseRepository monthCloseRepository;
 
     @Autowired
-    private NoiService noiService;
+    private MonthCloseService monthCloseService;
 
     // 처음 실행하면 마감 정보가 새로 만들어지고 배치 실행과 연결된다.
     @Test
@@ -54,7 +54,7 @@ class MonthCloseJobFlowTest {
     void keepsLockedMonthWhenRunAgain() throws Exception {
         var month = YearMonth.of(2026, 11);
         var first = monthCloseJobRunner.run(month, null);
-        noiService.confirmMonthClose(month, 10L);
+        monthCloseService.confirmMonthClose(month, 10L);
 
         var second = monthCloseJobRunner.run(month, null);
 

@@ -64,7 +64,7 @@ public class MonthClose extends BaseEntity {
         if (this.status !=MonthCloseStatus.LOCKED){
             throw new BusinessException(ErrorCode.MONTH_NOT_LOCKED);
         }
-        this.status = MonthCloseStatus.OPEN;
+        this.status = MonthCloseStatus.REVIEW;
         this.closedBy = null;
         this.closedAt = null;
     }
