@@ -19,6 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.time.YearMonth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +42,19 @@ class MonthCloseJobTest {
 
         assertThat(execution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
         verify(noiService).aggregateAndSaveAllMonthlyKpis(YearMonth.of(2026, 12));
+    }
+
+    // 마감 정보를 먼저 만들고, 집계한 뒤, 검토 중으로 바꾸는 순서를 지킨다.
+    @Test
+    void runsStepsInOrder() throws Exception {
+        var month = YearMonth.of(2026, 10);
+
+        run("2026-10");
+
+        var order = inOrder(noiService);
+        order.verify(noiService).prepareMonthClose(month);
+        order.verify(noiService).aggregateAndSaveAllMonthlyKpis(month);
+        order.verify(noiService).reviewMonthClose(month, null);
     }
 
     // 이미 확정된 달이라 집계가 거부되면 Job이 실패로 끝나는지 확인한다.

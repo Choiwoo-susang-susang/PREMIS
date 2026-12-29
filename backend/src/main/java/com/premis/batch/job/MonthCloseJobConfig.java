@@ -24,12 +24,31 @@ public class MonthCloseJobConfig {
     @Bean
     public Job monthCloseJob(
             JobRepository jobRepository,
+            Step monthClosePrepareStep,
             Step monthCloseStep,
             Step monthCloseReviewStep
     ){
         return new JobBuilder("monthCloseJob", jobRepository)
-                .start(monthCloseStep)
+                .start(monthClosePrepareStep)
+                .next(monthCloseStep)
                 .next(monthCloseReviewStep)
+                .build();
+    }
+
+    // 집계 결과가 마감 정보를 참조하므로, 집계보다 먼저 마감 정보를 만든다.
+    @Bean
+    public Step monthClosePrepareStep(
+            JobRepository jobRepository,
+            NoiService noiService
+    ) {
+        return new StepBuilder("monthClosePrepareStep", jobRepository)
+                .tasklet((contribution, chunkContext) -> {
+                    var params = chunkContext.getStepContext()
+                            .getJobParameters();
+                    var targetMonth = YearMonth.parse((String) params.get("targetMonth"));
+                    noiService.prepareMonthClose(targetMonth);
+                    return RepeatStatus.FINISHED;
+                })
                 .build();
     }
 

@@ -392,14 +392,24 @@ public class NoiService {
             throw new BusinessException(ErrorCode.MONTH_CLOSE_LOCKED);
         }
     }
-    // 마감 정보가 없으면 만들고, 검토 중으로 바꾼다.
+
+    //집계를 시작하기 전에 해당월의 마감 정보가 없으면 만든다.
+    @Transactional
+    public void prepareMonthClose(YearMonth targetMonth) {
+        var month = targetMonth.atDay(1);
+        if (!monthCloseRepository.existsById(month)) {
+            monthCloseRepository.save(MonthClose.create(month));
+        }
+    }
+
+    // 집계가 끝난 월을 검토 중으로 바꾼다.
     @Transactional
     public MonthClose reviewMonthClose(YearMonth targetMonth, Long batchRunId) {
         var month = targetMonth.atDay(1);
         var monthClose = monthCloseRepository.findById(month)
-                .orElseGet(()-> MonthClose.create(month));
+                .orElseThrow(() -> new BusinessException(ErrorCode.MONTH_CLOSE_NOT_FOUND));
         monthClose.review(batchRunId);
-        return monthCloseRepository.save(monthClose);
+        return monthClose;
     }
 
     // 가장 최근 월마감 배치가 성공한 월만 확정할 수 있다.
