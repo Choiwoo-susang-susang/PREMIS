@@ -1,4 +1,8 @@
 package com.premis.domain.noi.entity;
+/*
+ 1223_김암_월별 마감 상태와 확정자를 저장하고 마감을 확정·취소하는 엔티티 구현
+ 1229_김암_월마감 배치가 끝난 월을 검토 중으로 바꾸고 배치 실행을 연결하는 메서드 추가
+ */
 
 import com.premis.global.common.BaseEntity;
 import com.premis.global.exception.BusinessException;
@@ -63,5 +67,21 @@ public class MonthClose extends BaseEntity {
         this.status = MonthCloseStatus.OPEN;
         this.closedBy = null;
         this.closedAt = null;
+    }
+
+    // 해당월의 마감 정보를 마감 전 상태로 만든다.
+    public static MonthClose create(LocalDate month) {
+       MonthClose monthClose= new MonthClose();
+       monthClose.month = month;
+       return monthClose;
+    }
+
+    // 집계가 끝난 월을 검토중으로 바꾸고 집계한 배치 실행을 연결한다.
+    public void review(Long batchRunId) {
+        if (this.status == MonthCloseStatus.LOCKED){
+            throw new BusinessException(ErrorCode.MONTH_CLOSE_LOCKED);
+        }
+        this.status = MonthCloseStatus.REVIEW;
+        this.batchRunId = batchRunId;
     }
 }

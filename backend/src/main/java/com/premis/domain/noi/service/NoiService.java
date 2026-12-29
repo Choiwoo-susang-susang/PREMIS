@@ -3,6 +3,7 @@ package com.premis.domain.noi.service;
 /*
  * 1216_김암_임대료, 관리비, 운영비로 NOI를 계산하고 면적을 기준으로 공실률과 점유율을 산출하는 서비스 구현
  * 1217_김암_공실률은 호실 수 기준으로 변경하고 점유율은 면적 기준으로 유지
+ *  1229_김암_월마감 배치가 끝난 월의 마감 정보를 만들고 검토 중으로 바꾸는 기능 추가
  */
 
 import com.premis.domain.building.repository.BuildingRepository;
@@ -386,7 +387,15 @@ public class NoiService {
             throw new BusinessException(ErrorCode.MONTH_CLOSE_LOCKED);
         }
     }
-
+    // 마감 정보가 없으면 만들고, 검토 중으로 바꾼다.
+    @Transactional
+    public MonthClose reviewMonthClose(YearMonth targetMonth, Long batchRunId) {
+        var month = targetMonth.atDay(1);
+        var monthClose = monthCloseRepository.findById(month)
+                .orElseGet(()-> MonthClose.create(month));
+        monthClose.review(batchRunId);
+        return monthCloseRepository.save(monthClose);
+    }
     // 해당 월의 마감을 확정한다.
     @Transactional
     public MonthClose confirmMonthClose(

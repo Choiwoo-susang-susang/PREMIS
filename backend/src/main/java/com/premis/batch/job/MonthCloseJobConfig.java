@@ -24,16 +24,20 @@ public class MonthCloseJobConfig {
     @Bean
     public Job monthCloseJob(
             JobRepository jobRepository,
-            Step monthCloseStep
-
+            Step monthCloseStep,
+            Step monthCloseReviewStep
     ){
         return new JobBuilder("monthCloseJob", jobRepository)
                 .start(monthCloseStep)
+                .next(monthCloseReviewStep)
                 .build();
     }
 
     @Bean
-    public Step monthCloseStep(JobRepository jobRepository, NoiService noiService) {
+    public Step monthCloseStep(
+            JobRepository jobRepository,
+            NoiService noiService
+    ) {
         return new StepBuilder("monthCloseStep", jobRepository)
                 .tasklet((contribution, chunkContext) -> {
                     var value = (String) chunkContext
@@ -44,6 +48,25 @@ public class MonthCloseJobConfig {
                     var aggregateKpi = noiService.aggregateAndSaveAllMonthlyKpis(targetMonth);
                     contribution.incrementWriteCount(aggregateKpi.size());
                     log.info("{}월마감 집계 {}건", targetMonth, aggregateKpi.size());
+                    return RepeatStatus.FINISHED;
+                })
+                .build();
+    }
+
+    @Bean
+    public Step monthCloseReviewStep(
+            JobRepository jobRepository,
+            NoiService noiService
+            ) {
+        return new StepBuilder("monthCloseReviewStep", jobRepository)
+                .tasklet((contribution, chunkContext) ->
+                {
+                    var params = chunkContext.getStepContext()
+                            .getJobParameters();
+                    var month = (String)params.get("targetMonth");
+                    var targetMonth = YearMonth.parse(month);
+                    var batchRunId = (Long) params.get("batchRunId");
+                    noiService.reviewMonthClose(targetMonth, batchRunId);
                     return RepeatStatus.FINISHED;
                 })
                 .build();

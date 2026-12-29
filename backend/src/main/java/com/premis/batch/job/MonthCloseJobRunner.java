@@ -6,7 +6,6 @@ package com.premis.batch.job;
 import com.premis.batch.admin.BatchJobType;
 import com.premis.batch.admin.BatchRun;
 import com.premis.batch.admin.BatchRunRepository;
-import com.premis.batch.admin.BatchRunStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
