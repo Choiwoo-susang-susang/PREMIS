@@ -2,6 +2,7 @@ package com.premis.domain.contract.repository;
 
 /*
  * 1223_백종민_계약 조건의 관리비를 이름과 함께 찾고, 정정할 때 지우는 저장소 추가
+ * 1229_김주형_청구 금액을 계산할 관리비 조회 추가
  */
 
 import java.util.List;
@@ -15,6 +16,8 @@ import com.premis.domain.contract.dto.MgmtItemAmount;
 import com.premis.domain.contract.entity.ContractTermMgmtItem;
 
 public interface ContractTermMgmtItemRepository extends JpaRepository<ContractTermMgmtItem, Long> {
+
+    List<ContractTermMgmtItem> findByContractTermIdOrderByItemIdAsc(Long contractTermId);
 
     @Query("""
             select new com.premis.domain.contract.dto.MgmtItemAmount(i.itemId, m.name, i.amount)
