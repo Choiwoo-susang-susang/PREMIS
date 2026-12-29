@@ -6,6 +6,10 @@ package com.premis.domain.noi.service;
  *  1229_김암_월마감 배치가 끝난 월의 마감 정보를 만들고 검토 중으로 바꾸는 기능 추가
  */
 
+import com.premis.batch.admin.BatchJobType;
+import com.premis.batch.admin.BatchRun;
+import com.premis.batch.admin.BatchRunRepository;
+import com.premis.batch.admin.BatchRunStatus;
 import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.dto.NoiResponse;
@@ -40,6 +44,7 @@ public class NoiService {
     private final MonthlyKpiAggregationRepository monthlyKpiAggregationRepository;
     private final BuildingRepository buildingRepository;
     private final MonthCloseRepository monthCloseRepository;
+    private final BatchRunRepository batchRunRepository;
 
     // 임대료와 관리비를 합한 수입에서 운영비를 차감해 순영업소득(NOI)을 구한다.
     public BigDecimal calculateNoi(BigDecimal rentalIncome, BigDecimal managementFee, BigDecimal operatingExpense) {
@@ -396,6 +401,19 @@ public class NoiService {
         monthClose.review(batchRunId);
         return monthCloseRepository.save(monthClose);
     }
+
+    // 가장 최근 월마감 배치가 성공한 월만 확정할 수 있다.
+
+    private void validateLatestBatchSucceeded(LocalDate month) {
+        var success = batchRunRepository
+                .findTopByJobTypeAndTargetMonthOrderByIdDesc(BatchJobType.MONTH_CLOSE, month)
+                .filter(run-> run.getStatus()== BatchRunStatus.SUCCESS)
+                .isPresent();
+        if (!success) {
+            throw new BusinessException(ErrorCode.MONTH_CLOSE_BATCH_NOT_SUCCEEDED);
+        }
+
+    }
     // 해당 월의 마감을 확정한다.
     @Transactional
     public MonthClose confirmMonthClose(
@@ -405,8 +423,7 @@ public class NoiService {
         var month = targetMonth.atDay(1);
         var monthClose = monthCloseRepository.findById(month)
                 .orElseThrow(() -> new BusinessException(ErrorCode.MONTH_CLOSE_NOT_FOUND));
-
-        // TODO: BatchRun(F-10) 구현 후 month_close.batch_run_id의 배치 상태가 SUCCESS인지 검증 추가
+        validateLatestBatchSucceeded(month);
         // 활성 건물 중 해당 월 KPI가 계산되지 않은 건물이 있으면 마감할 수 없다.
         var notCalculatedBuildingIds = buildingRepository.findAllActiveBuildingIds().stream()
                 .filter(buildingId -> !buildingMonthKpiRepository.existsByBuildingIdAndMonth(buildingId, month))

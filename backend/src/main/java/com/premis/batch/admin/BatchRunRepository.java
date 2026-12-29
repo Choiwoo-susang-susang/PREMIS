@@ -4,5 +4,10 @@ package com.premis.batch.admin;
  */
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.LocalDate;
+import java.util.Optional;
+
 public interface BatchRunRepository extends JpaRepository<BatchRun, Long> {
+    Optional<BatchRun>
+    findTopByJobTypeAndTargetMonthOrderByIdDesc(BatchJobType jobType, LocalDate targetMonth);
 }
