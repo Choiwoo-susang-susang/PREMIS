@@ -5,6 +5,7 @@ package com.premis.domain.contract.entity;
  * 1223_백종민_결재 결과에 맞춰 계약의 승인 상태를 바꾸는 메서드 추가
  * 1223_김주형_계약 등록에 필요한 나머지 컬럼과 생성자 추가
  * 1224_백종민_승인된 계약에 가상계좌번호를 한번만 넣는 메서드 추가
+ * 1229_백종민_반려된 신규 계약의 보증금을 고치고 승인 대기로 되돌리는 메서드 추가
  */
 
 import com.premis.domain.approval.entity.ApprovalStatus;
@@ -82,6 +83,13 @@ public class Contract extends BaseEntity {
 
     public void changeApprovalStatus(ApprovalStatus approvalStatus) {
         this.approvalStatus = approvalStatus;
+    }
+
+
+    // 재상신: 보증금을 고치고 승인 대기로 되돌림. 호실과 임차인은 그대로
+    public void revise(BigDecimal deposit){
+        this.deposit = deposit;
+        this.approvalStatus = ApprovalStatus.PENDING;
     }
 
     // 승인된 계약에 한 번만 넣는다. 넣은 번호는 바꾸지 않는다

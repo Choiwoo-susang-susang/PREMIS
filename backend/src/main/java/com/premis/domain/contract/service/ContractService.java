@@ -3,6 +3,7 @@ package com.premis.domain.contract.service;
 /*
  * 1223_김주형_관리비 항목 목록 조회 생성
  * 1223_김주형_계약 등록(신규 계약 상신) 추가
+ * 1229_백종민_반려된 신규 계약을 고쳐서 다시 올리는 기능 추가
  */
 
 import com.premis.domain.approval.entity.Approval;
@@ -41,6 +42,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import com.premis.domain.contract.dto.ContractResubmitLog;
+import com.premis.domain.contract.dto.ContractResubmitRequest;
+import com.premis.global.audit.AuditLogService;
+
+
 @Service
 @Transactional(readOnly = true)
 public class ContractService {
@@ -54,6 +60,7 @@ public class ContractService {
     private final TenantRepository tenantRepository;
     private final UserAccountRepository userAccountRepository;
     private final ApprovalSubmitService approvalSubmitService;
+    private final AuditLogService auditLogService;
 
     public ContractService(ContractRepository contractRepository,
                            ContractTermRepository contractTermRepository,
@@ -63,7 +70,8 @@ public class ContractService {
                            UnitRepository unitRepository,
                            TenantRepository tenantRepository,
                            UserAccountRepository userAccountRepository,
-                           ApprovalSubmitService approvalSubmitService) {
+                           ApprovalSubmitService approvalSubmitService,
+                           AuditLogService auditLogService) {
         this.contractRepository = contractRepository;
         this.contractTermRepository = contractTermRepository;
         this.changeRequestRepository = changeRequestRepository;
@@ -73,6 +81,7 @@ public class ContractService {
         this.tenantRepository = tenantRepository;
         this.userAccountRepository = userAccountRepository;
         this.approvalSubmitService = approvalSubmitService;
+        this.auditLogService = auditLogService;
     }
 
     public List<MgmtFeeItemResponse> getMgmtFeeItems(Boolean active) {
@@ -85,24 +94,76 @@ public class ContractService {
     // 계약, 결재, 상신 내용, 관리비를 한 묶음으로 저장한다. 하나라도 실패하면 모두 취소된다
     @Transactional
     public ContractCreateResponse createContract(Jwt jwt, ContractCreateRequest request) {
+
+        checkRequest(request);
+
+        Contract contract = contractRepository.save(new Contract(request.unitId(), request.tenantId(), request.deposit(), findUserId(jwt)));
+        Approval approval = approvalSubmitService.submit(
+                jwt, ApprovalType.CONTRACT_CHANGE, contract.getId(), request.assigneeId());
+        saveChange(approval, request);
+//        checkPeriod(request);
+//        checkRentFree(request);
+//        checkMgmtItems(request.mgmtItems());
+//        checkUnit(request);
+//        checkTenant(request.tenantId());
+//
+//        Contract contract = contractRepository.save(new Contract(
+//                request.unitId(), request.tenantId(), request.deposit(), findUserId(jwt)));
+//        Approval approval = approvalSubmitService.submit(
+//                jwt, ApprovalType.CONTRACT_CHANGE,contract.getId(), request.assigneeId());
+//        ContractChangeRequest change = changeRequestRepository.save(new ContractChangeRequest(
+//                approval.getId(), contract.getId(), ContractChangeType.NEW,
+//            request.startDate(), request.endDate(), request.rent(),
+//            request.rentFreeStart(), request.rentFreeEnd(), contract.getCreatedBy()));
+//        changeMgmtItemRepository.saveAll(request.mgmtItems().stream()
+//            .map(item -> new ContractChangeMgmtItem(change.getId(), item.itemId(),item.amount()))
+//            .toList());
+        return new ContractCreateResponse(contract.getId(), approval.getId(), sumAmount(request.mgmtItems()));
+    }
+
+    // 반려된 신규 계약을 고쳐서 다시 올린다. 계약을 새로 만들지 않고 처음 등록한 계약을 그대로 쓴다
+    @Transactional
+    public Approval resubmit(Approval rejected, ContractResubmitRequest request) {
+        Contract contract = findContract(rejected);
+        ContractCreateRequest revised = request.toCreateRequest(contract);
+        checkRequest(revised);
+        Approval approval = approvalSubmitService.resubmit(rejected, revised.assigneeId());
+        reviseContract(contract, rejected, revised.deposit());
+        saveChange(approval, revised);
+        return approval;
+    }
+
+    private Contract findContract(Approval rejected) {
+        return contractRepository.findById(rejected.getContractId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.CONTRACT_NOT_FOUND));
+    }
+
+    // 처음 등록할 때와 다시 올릴 때 똑같이 검사한다
+    private void checkRequest(ContractCreateRequest request) {
         checkPeriod(request);
         checkRentFree(request);
         checkMgmtItems(request.mgmtItems());
         checkUnit(request);
         checkTenant(request.tenantId());
+    }
 
-        Contract contract = contractRepository.save(new Contract(
-                request.unitId(), request.tenantId(), request.deposit(), findUserId(jwt)));
-        Approval approval = approvalSubmitService.submit(
-                jwt, ApprovalType.CONTRACT_CHANGE,contract.getId(), request.assigneeId());
+    // 보증금은 계약에 바로 덮어쓰므로 고치기 전 금액을 먼저 감사 로그에 남긴다
+    private void reviseContract(Contract contract, Approval rejected, BigDecimal deposit) {
+        auditLogService.save(rejected.getRequesterId(), "CONTRACT_RESUBMIT",
+                ContractResubmitLog.TARGET_TYPE, contract.getId(),
+                new ContractResubmitLog(rejected.getId(), contract.getDeposit(), deposit));
+        contract.revise(deposit);
+    }
+
+    // 결재 1건에 올린 조건 1건과 관리비를 붙인다
+    private void saveChange(Approval approval, ContractCreateRequest request) {
         ContractChangeRequest change = changeRequestRepository.save(new ContractChangeRequest(
-                approval.getId(), contract.getId(), ContractChangeType.NEW,
-            request.startDate(), request.endDate(), request.rent(),
-            request.rentFreeStart(), request.rentFreeEnd(), contract.getCreatedBy()));
+                approval.getId(), approval.getContractId(), ContractChangeType.NEW,
+                request.startDate(), request.endDate(), request.rent(),
+                request.rentFreeStart(), request.rentFreeEnd(), approval.getRequesterId()));
         changeMgmtItemRepository.saveAll(request.mgmtItems().stream()
-            .map(item -> new ContractChangeMgmtItem(change.getId(), item.itemId(),item.amount()))
-            .toList());
-        return new ContractCreateResponse(contract.getId(), approval.getId(), sumAmount(request.mgmtItems()));
+                .map(item -> new ContractChangeMgmtItem(change.getId(), item.itemId(), item.amount()))
+                .toList());
     }
 
     private void checkPeriod(ContractCreateRequest request) {

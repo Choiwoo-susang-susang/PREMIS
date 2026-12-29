@@ -3,6 +3,7 @@ package com.premis.domain.contract.service;
 /*
  * 1223_김주형_계약 등록이 저장되는 값과 막는 조건 테스트 생성
  * 1225_백종민_결재를 올릴 때 쓰는 알림 서비스 연결 추가
+ * 1229_백종민_계약 등록 서비스가 쓰는 감사 로그 서비스 연결 추가
  */
 
 import com.premis.domain.approval.entity.Approval;
@@ -26,6 +27,7 @@ import com.premis.domain.contract.repository.ContractChangeRequestRepository;
 import com.premis.domain.contract.repository.ContractRepository;
 import com.premis.domain.notification.service.NotificationService;
 import com.premis.domain.user.entity.UserAccount;
+import com.premis.global.audit.AuditLogService;
 import com.premis.global.config.JpaAuditingConfig;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
@@ -33,7 +35,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
@@ -55,7 +59,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 })
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Import({JpaAuditingConfig.class, ContractService.class, ApprovalSubmitService.class,
+@ImportAutoConfiguration(JacksonAutoConfiguration.class)
+@Import({JpaAuditingConfig.class, AuditLogService.class, ContractService.class, ApprovalSubmitService.class,
         ApprovalNotifier.class, NotificationService.class})
 class ContractCreateTest {
 
