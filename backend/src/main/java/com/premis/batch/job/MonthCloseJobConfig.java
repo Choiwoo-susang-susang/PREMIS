@@ -42,6 +42,7 @@ public class MonthCloseJobConfig {
                             .get("targetMonth");
                     var targetMonth = YearMonth.parse(value);
                     var aggregateKpi = noiService.aggregateAndSaveAllMonthlyKpis(targetMonth);
+                    contribution.incrementWriteCount(aggregateKpi.size());
                     log.info("{}월마감 집계 {}건", targetMonth, aggregateKpi.size());
                     return RepeatStatus.FINISHED;
                 })
