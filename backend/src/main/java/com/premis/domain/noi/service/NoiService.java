@@ -1,8 +1,8 @@
 package com.premis.domain.noi.service;
 
 /*
- 1216_김암_임대료, 관리비, 운영비로 NOI를 계산하고 면적을 기준으로 공실률과 점유율을 산출하는 서비스 구현
- 1217_김암_공실률은 호실 수 기준으로 변경하고 점유율은 면적 기준으로 유지
+ * 1216_김암_임대료, 관리비, 운영비로 NOI를 계산하고 면적을 기준으로 공실률과 점유율을 산출하는 서비스 구현
+ * 1217_김암_공실률은 호실 수 기준으로 변경하고 점유율은 면적 기준으로 유지
  */
 
 import com.premis.domain.building.repository.BuildingRepository;
