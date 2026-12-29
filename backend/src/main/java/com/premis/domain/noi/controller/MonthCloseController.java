@@ -1,8 +1,7 @@
 package com.premis.domain.noi.controller;
 
 import com.premis.domain.noi.dto.MonthCloseResponse;
-import com.premis.domain.noi.entity.MonthClose;
-import com.premis.domain.noi.service.NoiService;
+import com.premis.domain.noi.service.MonthCloseService;
 import com.premis.domain.user.entity.UserAccount;
 import com.premis.domain.user.repository.UserAccountRepository;
 import com.premis.global.common.ApiResponse;
@@ -12,7 +11,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.Year;
 import java.time.YearMonth;
 
 @RestController
@@ -20,7 +18,7 @@ import java.time.YearMonth;
 @RequiredArgsConstructor
 public class MonthCloseController {
     // service 주입
-    private final NoiService noiService;
+    private final MonthCloseService monthCloseService;
     private final UserAccountRepository userAccountRepository;
 
     // 월 마감 확정
@@ -33,7 +31,7 @@ public class MonthCloseController {
         var userId = userAccountRepository.findByKeycloakSub(jwt.getSubject())
                 .map(UserAccount::getId)
                 .orElseThrow(() -> new AccessDeniedException("user_account에 없는 사용자"));
-        var monthClose = noiService.confirmMonthClose(month, userId);
+        var monthClose = monthCloseService.confirmMonthClose(month, userId);
 
         return ApiResponse.ok(MonthCloseResponse.from(monthClose));
     }
@@ -43,7 +41,7 @@ public class MonthCloseController {
     public ApiResponse<MonthCloseResponse> getMonthClose (
             @PathVariable YearMonth month
             ){
-        var monthClose = noiService.getMonthClose(month);
+        var monthClose = monthCloseService.getMonthClose(month);
         return ApiResponse.ok(MonthCloseResponse.from(monthClose));
     }
 
@@ -52,7 +50,7 @@ public class MonthCloseController {
     public ApiResponse<MonthCloseResponse> cancelMonthClose(
             @PathVariable YearMonth month
     ){
-        var monthClose = noiService.cancelMonthClose(month);
+        var monthClose = monthCloseService.cancelMonthClose(month);
 
         return ApiResponse.ok(MonthCloseResponse.from(monthClose));
     }

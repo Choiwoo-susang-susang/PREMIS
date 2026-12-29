@@ -1,25 +1,23 @@
 package com.premis.domain.noi.service;
 
 /*
- 1216_김암_임대료, 관리비, 운영비로 NOI를 계산하고 면적을 기준으로 공실률과 점유율을 산출하는 서비스 구현
- 1217_김암_공실률은 호실 수 기준으로 변경하고 점유율은 면적 기준으로 유지
+ * 1216_김암_임대료, 관리비, 운영비로 NOI를 계산하고 면적을 기준으로 공실률과 점유율을 산출하는 서비스 구현
+ * 1217_김암_공실률은 호실 수 기준으로 변경하고 점유율은 면적 기준으로 유지
  */
 
 import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.noi.dto.MonthlyKpiInput;
 import com.premis.domain.noi.dto.NoiResponse;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
-import com.premis.domain.noi.entity.MonthClose;
 import com.premis.domain.noi.entity.MonthCloseStatus;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
 import com.premis.domain.noi.repository.MonthCloseRepository;
 import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository;
-import org.springframework.transaction.annotation.Transactional;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -29,7 +27,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NoiService {
@@ -387,51 +384,4 @@ public class NoiService {
         }
     }
 
-    // 해당 월의 마감을 확정한다.
-    @Transactional
-    public MonthClose confirmMonthClose(
-            YearMonth targetMonth,
-            Long userId
-    ) {
-        var month = targetMonth.atDay(1);
-        var monthClose = monthCloseRepository.findById(month)
-                .orElseThrow(() -> new BusinessException(ErrorCode.MONTH_CLOSE_NOT_FOUND));
-
-        // TODO: BatchRun(F-10) 구현 후 month_close.batch_run_id의 배치 상태가 SUCCESS인지 검증 추가
-        // 활성 건물 중 해당 월 KPI가 계산되지 않은 건물이 있으면 마감할 수 없다.
-        var notCalculatedBuildingIds = buildingRepository.findAllActiveBuildingIds().stream()
-                .filter(buildingId -> !buildingMonthKpiRepository.existsByBuildingIdAndMonth(buildingId, month))
-                .toList();
-
-        if (!notCalculatedBuildingIds.isEmpty()) {
-            log.warn("월마감 확정 실패: KPI 미계산 month={}, buildingIds={}", month, notCalculatedBuildingIds);
-            throw new BusinessException(ErrorCode.KPI_NOT_CALCULATED);
-        }
-
-        // 상태 변경은 엔티티가 처리하고, 트랜잭션 종료 시 변경 감지로 저장된다.
-        monthClose.confirm(userId);
-        return monthClose;
-
-    }
-
-    // 해당 월의 마감 확정을 취소한다.
-    @Transactional
-    public MonthClose cancelMonthClose(YearMonth targetMonth) {
-        var month = targetMonth.atDay(1);
-        var monthClose = monthCloseRepository.findById(month)
-                .orElseThrow(() -> new BusinessException(ErrorCode.MONTH_CLOSE_NOT_FOUND));
-
-        // TODO: 월간 보고서(F-38) 구현 후 승인 대기 또는 확정 상태인 경우 마감 취소 차단
-
-        monthClose.cancel();
-        return monthClose;
-    }
-
-    // 해당 월의 마감 정보를 조회한다. 자료가 없으면 예외가 발생한다.
-    @Transactional(readOnly = true)
-    public MonthClose getMonthClose(YearMonth targetMonth) {
-        var month = targetMonth.atDay(1);
-        return monthCloseRepository.findById(month)
-                .orElseThrow(() -> new BusinessException(ErrorCode.MONTH_CLOSE_NOT_FOUND));
-    }
 }
