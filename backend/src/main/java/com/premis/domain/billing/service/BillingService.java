@@ -66,7 +66,7 @@ public class BillingService {
     // 계약 1건의 한 달 청구서와 전표를 만든다. 합계가 0원 이하면 만들지 않고 false
     // terms는 그 달에 걸친 한 계약의 조건이고 시작일 순서다. 월 중간에 갱신하면 2개
     @Transactional
-    public boolean createInvoice(List<ContractTerm> terms, YearMonth month) {
+    public boolean createInvoice(List<ContractTerm> terms, YearMonth month, Long batchRunId) {
         // 조건이 2개면 갱신 후 조건을 청구서에 연결한다
         ContractTerm lastTerm = terms.getLast();
         List<BillingAmount> amounts = calculateAmounts(terms, month);
@@ -89,7 +89,7 @@ public class BillingService {
         }
 
         Invoice invoice = invoiceRepository.save(
-                new Invoice(lastTerm.getContractId(), lastTerm.getId(), month, total));
+                new Invoice(lastTerm.getContractId(), lastTerm.getId(), month, total, batchRunId));
         saveLines(invoice.getId(), amounts, month);
 
         Unit unit = unitRepository.findById(lastTerm.getUnitId()).orElseThrow();

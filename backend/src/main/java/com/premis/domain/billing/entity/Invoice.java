@@ -60,8 +60,13 @@ public class Invoice extends BaseEntity {
     @Column(nullable = false, updatable = false, length = 10)
     private InvoiceSource source;
 
+    // 이 청구서를 만든 배치 실행 번호
+    @Column(name = "batch_run_id", updatable = false)
+    private Long batchRunId;
+
     // 월 청구로 만든 청구서는 미납으로 시작하고, 납부기한은 청구월 말일이다
-    public Invoice(Long contractId, Long contractTermId, YearMonth billingMonth, BigDecimal totalAmount) {
+    public Invoice(Long contractId, Long contractTermId, YearMonth billingMonth, BigDecimal totalAmount,
+                   Long batchRunId) {
         this.contractId = contractId;
         this.contractTermId = contractTermId;
         this.billingMonth = billingMonth.atDay(1);
@@ -70,5 +75,6 @@ public class Invoice extends BaseEntity {
         this.paidAmount = BigDecimal.ZERO;
         this.status = InvoiceStatus.UNPAID;
         this.source = InvoiceSource.BATCH;
+        this.batchRunId = batchRunId;
     }
 }

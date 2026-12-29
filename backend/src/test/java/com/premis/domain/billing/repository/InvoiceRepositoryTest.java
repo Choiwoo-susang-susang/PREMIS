@@ -60,7 +60,7 @@ class InvoiceRepositoryTest {
     @Test
     @DisplayName("청구서는 미납으로 시작하고 납부기한은 청구월 말일이다")
     void savesInvoice() {
-        Invoice saved = invoiceRepository.save(new Invoice(1L, 2L, APRIL, won(1_320_000)));
+        Invoice saved = invoiceRepository.save(new Invoice(1L, 2L, APRIL, won(1_320_000), null));
         entityManager.flush();
         entityManager.clear();
 
@@ -114,11 +114,11 @@ class InvoiceRepositoryTest {
     void ignoresBilledContract() {
         Contract billed = approved();
         term(billed, START, END);
-        entityManager.persist(new Invoice(billed.getId(), 1L, APRIL, won(1_100_000)));
+        entityManager.persist(new Invoice(billed.getId(), 1L, APRIL, won(1_100_000), null));
 
         Contract billedInMarch = approved();
         ContractTerm target = term(billedInMarch, START, END);
-        entityManager.persist(new Invoice(billedInMarch.getId(), 1L, APRIL.minusMonths(1), won(1_100_000)));
+        entityManager.persist(new Invoice(billedInMarch.getId(), 1L, APRIL.minusMonths(1), won(1_100_000), null));
 
         assertThat(findApril()).containsExactly(target);
     }
@@ -128,7 +128,7 @@ class InvoiceRepositoryTest {
     void includesCancelledInvoice() {
         Contract contract = approved();
         ContractTerm target = term(contract, START, END);
-        Invoice cancelled = new Invoice(contract.getId(), target.getId(), APRIL, won(1_100_000));
+        Invoice cancelled = new Invoice(contract.getId(), target.getId(), APRIL, won(1_100_000), null);
         ReflectionTestUtils.setField(cancelled, "status", InvoiceStatus.CANCELLED);
         entityManager.persist(cancelled);
 

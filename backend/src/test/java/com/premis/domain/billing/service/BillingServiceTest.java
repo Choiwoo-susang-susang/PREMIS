@@ -54,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import({BillingService.class, AccountingService.class, JpaAuditingConfig.class})
 class BillingServiceTest {
 
+    private static final Long BATCH_RUN = 7L;
     private static final Long CLEANING = 1L;
     private static final Long ELECTRICITY = 2L;
     private static final YearMonth NOVEMBER = YearMonth.of(2026, 11);
@@ -100,10 +101,11 @@ class BillingServiceTest {
         ContractTerm term = term(START, END, 1_000_000, null, null);
         addMgmt(term, CLEANING, 200_000);
 
-        assertThat(billingService.createInvoice(List.of(term), DECEMBER)).isTrue();
+        assertThat(billingService.createInvoice(List.of(term), DECEMBER, BATCH_RUN)).isTrue();
 
         Invoice invoice = findInvoice();
         assertThat(invoice.getContractId()).isEqualTo(contract.getId());
+        assertThat(invoice.getBatchRunId()).isEqualTo(BATCH_RUN);
         assertThat(invoice.getTotalAmount()).isEqualByComparingTo(won(1_320_000));
         List<InvoiceLine> lines = findLines(invoice);
         assertThat(lines).extracting(InvoiceLine::getItemId).containsExactly(null, CLEANING);
@@ -117,7 +119,7 @@ class BillingServiceTest {
         ContractTerm term = term(START, END, 1_000_000, null, null);
         addMgmt(term, CLEANING, 200_000);
 
-        billingService.createInvoice(List.of(term), DECEMBER);
+        billingService.createInvoice(List.of(term), DECEMBER, BATCH_RUN);
 
         Invoice invoice = findInvoice();
         List<JournalEntry> entries = journalEntryRepository.findAll();
@@ -138,7 +140,7 @@ class BillingServiceTest {
         ContractTerm term = term(START, END, 1_000_000, null, null);
         addMgmt(term, ELECTRICITY, 200_000);
 
-        billingService.createInvoice(List.of(term), DECEMBER);
+        billingService.createInvoice(List.of(term), DECEMBER, BATCH_RUN);
 
         assertThat(findInvoice().getTotalAmount()).isEqualByComparingTo(won(1_300_000));
     }
@@ -149,7 +151,7 @@ class BillingServiceTest {
         ContractTerm term = term(START, END, 1_000_000, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
         addMgmt(term, CLEANING, 200_000);
 
-        billingService.createInvoice(List.of(term), DECEMBER);
+        billingService.createInvoice(List.of(term), DECEMBER, BATCH_RUN);
 
         Invoice invoice = findInvoice();
         assertThat(invoice.getTotalAmount()).isEqualByComparingTo(won(220_000));
@@ -161,7 +163,7 @@ class BillingServiceTest {
     void skipsZeroTotal() {
         ContractTerm term = term(START, END, 1_000_000, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
 
-        assertThat(billingService.createInvoice(List.of(term), DECEMBER)).isFalse();
+        assertThat(billingService.createInvoice(List.of(term), DECEMBER, BATCH_RUN)).isFalse();
 
         assertThat(invoiceRepository.count()).isZero();
         assertThat(journalEntryRepository.count()).isZero();
@@ -173,7 +175,7 @@ class BillingServiceTest {
         ContractTerm before = term(START, LocalDate.of(2026, 12, 15), 3_000_000, null, null);
         ContractTerm after = term(LocalDate.of(2026, 12, 16), END, 3_300_000, null, null);
 
-        billingService.createInvoice(List.of(before, after), DECEMBER);
+        billingService.createInvoice(List.of(before, after), DECEMBER, BATCH_RUN);
 
         Invoice invoice = findInvoice();
         assertThat(invoice.getContractTermId()).isEqualTo(after.getId());
@@ -190,7 +192,7 @@ class BillingServiceTest {
         addMgmt(before, CLEANING, 200_000);
         addMgmt(after, CLEANING, 200_000);
 
-        billingService.createInvoice(List.of(before, after), DECEMBER);
+        billingService.createInvoice(List.of(before, after), DECEMBER, BATCH_RUN);
 
         assertThat(findInvoice().getTotalAmount()).isEqualByComparingTo(won(3_520_000));
     }
@@ -200,7 +202,7 @@ class BillingServiceTest {
     void addsAdjustmentOfLateRenewal() {
         ContractTerm after = renewAfterNovemberBilling(3_300_000);
 
-        billingService.createInvoice(List.of(after), DECEMBER);
+        billingService.createInvoice(List.of(after), DECEMBER, BATCH_RUN);
 
         Invoice invoice = findInvoice(DECEMBER);
         assertThat(invoice.getTotalAmount()).isEqualByComparingTo(won(3_795_000));
@@ -216,7 +218,7 @@ class BillingServiceTest {
     void addsNegativeAdjustment() {
         ContractTerm after = renewAfterNovemberBilling(2_700_000);
 
-        billingService.createInvoice(List.of(after), DECEMBER);
+        billingService.createInvoice(List.of(after), DECEMBER, BATCH_RUN);
 
         Invoice invoice = findInvoice(DECEMBER);
         assertThat(invoice.getTotalAmount()).isEqualByComparingTo(won(2_805_000));
@@ -227,9 +229,9 @@ class BillingServiceTest {
     @DisplayName("한 번 넣은 조정은 다음 달에 되풀이하지 않는다")
     void doesNotRepeatAdjustment() {
         ContractTerm after = renewAfterNovemberBilling(3_300_000);
-        billingService.createInvoice(List.of(after), DECEMBER);
+        billingService.createInvoice(List.of(after), DECEMBER, BATCH_RUN);
 
-        billingService.createInvoice(List.of(after), DECEMBER.plusMonths(1));
+        billingService.createInvoice(List.of(after), DECEMBER.plusMonths(1), BATCH_RUN);
 
         Invoice invoice = findInvoice(DECEMBER.plusMonths(1));
         assertThat(findLines(invoice)).extracting(InvoiceLine::isAdjustment).containsExactly(false);
@@ -241,7 +243,7 @@ class BillingServiceTest {
         ContractTerm term = term(NOVEMBER_START, END, 1_000_000, null, null);
         addMgmt(term, CLEANING, 200_000);
 
-        billingService.createInvoice(List.of(term), DECEMBER);
+        billingService.createInvoice(List.of(term), DECEMBER, BATCH_RUN);
 
         Invoice invoice = findInvoice(DECEMBER);
         assertThat(invoice.getTotalAmount()).isEqualByComparingTo(won(2_640_000));
@@ -255,7 +257,7 @@ class BillingServiceTest {
         ReflectionTestUtils.setField(contract, "source", ContractSource.LEGACY);
         ContractTerm term = term(NOVEMBER_START, END, 1_000_000, null, null);
 
-        billingService.createInvoice(List.of(term), DECEMBER);
+        billingService.createInvoice(List.of(term), DECEMBER, BATCH_RUN);
 
         assertThat(findInvoice(DECEMBER).getTotalAmount()).isEqualByComparingTo(won(1_100_000));
     }
@@ -264,10 +266,10 @@ class BillingServiceTest {
     @DisplayName("취소한 청구는 이미 청구한 금액으로 세지 않는다")
     void ignoresCancelledInvoice() {
         ContractTerm term = term(NOVEMBER_START, END, 1_000_000, null, null);
-        billingService.createInvoice(List.of(term), NOVEMBER);
+        billingService.createInvoice(List.of(term), NOVEMBER, BATCH_RUN);
         ReflectionTestUtils.setField(findInvoice(NOVEMBER), "status", InvoiceStatus.CANCELLED);
 
-        billingService.createInvoice(List.of(term), DECEMBER);
+        billingService.createInvoice(List.of(term), DECEMBER, BATCH_RUN);
 
         assertThat(findInvoice(DECEMBER).getTotalAmount()).isEqualByComparingTo(won(2_200_000));
     }
@@ -277,11 +279,11 @@ class BillingServiceTest {
     void carriesNegativeTotalToNextMonth() {
         ContractTerm november = term(NOVEMBER_START, LocalDate.of(2026, 11, 30), 3_000_000, null, null);
         ContractTerm later = term(START, END, 1_000_000, null, null);
-        billingService.createInvoice(List.of(november), NOVEMBER);
+        billingService.createInvoice(List.of(november), NOVEMBER, BATCH_RUN);
         ReflectionTestUtils.setField(november, "rent", won(1_500_000));
 
-        assertThat(billingService.createInvoice(List.of(later), DECEMBER)).isFalse();
-        assertThat(billingService.createInvoice(List.of(later), DECEMBER.plusMonths(1))).isTrue();
+        assertThat(billingService.createInvoice(List.of(later), DECEMBER, BATCH_RUN)).isFalse();
+        assertThat(billingService.createInvoice(List.of(later), DECEMBER.plusMonths(1), BATCH_RUN)).isTrue();
 
         assertThat(findInvoice(DECEMBER.plusMonths(1)).getTotalAmount()).isEqualByComparingTo(won(550_000));
     }
@@ -289,7 +291,7 @@ class BillingServiceTest {
     // 11월에 300만원을 청구한 뒤, 11월 16일부터 임대료가 바뀌는 갱신이 승인된 상황
     private ContractTerm renewAfterNovemberBilling(long newRent) {
         ContractTerm before = term(NOVEMBER_START, END, 3_000_000, null, null);
-        billingService.createInvoice(List.of(before), NOVEMBER);
+        billingService.createInvoice(List.of(before), NOVEMBER, BATCH_RUN);
         before.endBefore(LocalDate.of(2026, 11, 16));
         return term(LocalDate.of(2026, 11, 16), END, newRent, null, null);
     }
