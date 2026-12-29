@@ -5,9 +5,10 @@ package com.premis.domain.billing.dto;
  */
 
 import java.math.BigDecimal;
+import java.time.YearMonth;
 
 // 임대료면 itemId가 비어 있고, 관리비면 항목 번호가 있다
-public record BillingAmount(Long itemId, BigDecimal supplyAmount, BigDecimal vatAmount) {
+public record BillingAmount(Long itemId, YearMonth serviceMonth, BigDecimal supplyAmount, BigDecimal vatAmount) {
 
     public boolean isRent() {
         return itemId == null;

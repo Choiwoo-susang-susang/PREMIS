@@ -69,6 +69,16 @@ public class InvoiceLine {
         return new InvoiceLine(invoiceId, InvoiceLineType.MGMT, itemId, serviceMonth, supplyAmount, vatAmount);
     }
 
+    // 지난달 임대료가 바뀌었는데 예전 임대료로 청구했을 때, 그 차액을 넣는 줄
+    // 임대료가 낮아졌으면 빼 주고(-), 올랐으면 더 받는다(+)
+    public static InvoiceLine adjustment(Long invoiceId, Long itemId, YearMonth serviceMonth,
+                                         BigDecimal supplyAmount, BigDecimal vatAmount) {
+        InvoiceLineType lineType = itemId == null ? InvoiceLineType.RENT : InvoiceLineType.MGMT;
+        InvoiceLine line = new InvoiceLine(invoiceId, lineType, itemId, serviceMonth, supplyAmount, vatAmount);
+        line.adjustment = true;
+        return line;
+    }
+
     private InvoiceLine(Long invoiceId, InvoiceLineType lineType, Long itemId, YearMonth serviceMonth,
                         BigDecimal supplyAmount, BigDecimal vatAmount) {
         this.invoiceId = invoiceId;

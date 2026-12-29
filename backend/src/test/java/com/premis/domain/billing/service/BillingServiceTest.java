@@ -2,6 +2,7 @@ package com.premis.domain.billing.service;
 
 /*
  * 1229_김주형_계약 1건의 월 청구 생성 테스트 생성
+ * 1229_김주형_지난달 차액 조정 줄 테스트 추가
  */
 
 import com.premis.domain.accounting.entity.AccountCode;
@@ -13,12 +14,15 @@ import com.premis.domain.accounting.repository.JournalEntryRepository;
 import com.premis.domain.accounting.service.AccountingService;
 import com.premis.domain.billing.entity.Invoice;
 import com.premis.domain.billing.entity.InvoiceLine;
+import com.premis.domain.billing.entity.InvoiceStatus;
 import com.premis.domain.billing.repository.InvoiceLineRepository;
 import com.premis.domain.billing.repository.InvoiceRepository;
 import com.premis.domain.building.entity.Building;
 import com.premis.domain.building.entity.Unit;
+import com.premis.domain.contract.entity.Contract;
 import com.premis.domain.contract.entity.ContractChangeRequest;
 import com.premis.domain.contract.entity.ContractChangeType;
+import com.premis.domain.contract.entity.ContractSource;
 import com.premis.domain.contract.entity.ContractTerm;
 import com.premis.domain.contract.entity.ContractTermMgmtItem;
 import com.premis.global.config.JpaAuditingConfig;
@@ -32,6 +36,7 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -49,11 +54,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import({BillingService.class, AccountingService.class, JpaAuditingConfig.class})
 class BillingServiceTest {
 
-    private static final Long CONTRACT = 1L;
     private static final Long CLEANING = 1L;
     private static final Long ELECTRICITY = 2L;
+    private static final YearMonth NOVEMBER = YearMonth.of(2026, 11);
     private static final YearMonth DECEMBER = YearMonth.of(2026, 12);
-    private static final LocalDate START = LocalDate.of(2026, 1, 1);
+    private static final LocalDate NOVEMBER_START = LocalDate.of(2026, 11, 1);
+    private static final LocalDate START = LocalDate.of(2026, 12, 1);
     private static final LocalDate END = LocalDate.of(2027, 12, 31);
 
     @Autowired
@@ -70,6 +76,7 @@ class BillingServiceTest {
     private JdbcTemplate jdbcTemplate;
 
     private Long unitId;
+    private Contract contract;
 
     @BeforeEach
     void setUp() {
@@ -84,6 +91,7 @@ class BillingServiceTest {
                 + "values (1, 'CLEANING', '청소비', true, true, now()), (2, 'ELECTRIC', '전기료', false, true, now())");
         Building building = entityManager.find(Building.class, 1L);
         unitId = entityManager.persist(new Unit(building, "201", 2, won(100), won(1_000_000))).getId();
+        contract = entityManager.persist(new Contract(unitId, 1L, won(10_000_000), 2L));
     }
 
     @Test
@@ -95,7 +103,7 @@ class BillingServiceTest {
         assertThat(billingService.createInvoice(List.of(term), DECEMBER)).isTrue();
 
         Invoice invoice = findInvoice();
-        assertThat(invoice.getContractId()).isEqualTo(CONTRACT);
+        assertThat(invoice.getContractId()).isEqualTo(contract.getId());
         assertThat(invoice.getTotalAmount()).isEqualByComparingTo(won(1_320_000));
         List<InvoiceLine> lines = findLines(invoice);
         assertThat(lines).extracting(InvoiceLine::getItemId).containsExactly(null, CLEANING);
@@ -187,6 +195,112 @@ class BillingServiceTest {
         assertThat(findInvoice().getTotalAmount()).isEqualByComparingTo(won(3_520_000));
     }
 
+    @Test
+    @DisplayName("갱신이 늦게 승인되면 지난달 차액을 조정 줄로 넣는다")
+    void addsAdjustmentOfLateRenewal() {
+        ContractTerm after = renewAfterNovemberBilling(3_300_000);
+
+        billingService.createInvoice(List.of(after), DECEMBER);
+
+        Invoice invoice = findInvoice(DECEMBER);
+        assertThat(invoice.getTotalAmount()).isEqualByComparingTo(won(3_795_000));
+        List<InvoiceLine> lines = findLines(invoice);
+        assertThat(lines).extracting(InvoiceLine::isAdjustment).containsExactly(false, true);
+        assertThat(lines.get(1).getServiceMonth()).isEqualTo(NOVEMBER_START);
+        assertThat(lines.get(1).getSupplyAmount()).isEqualByComparingTo(won(150_000));
+        assertThat(lines.get(1).getVatAmount()).isEqualByComparingTo(won(15_000));
+    }
+
+    @Test
+    @DisplayName("임대료를 내린 갱신이면 조정 줄이 음수다")
+    void addsNegativeAdjustment() {
+        ContractTerm after = renewAfterNovemberBilling(2_700_000);
+
+        billingService.createInvoice(List.of(after), DECEMBER);
+
+        Invoice invoice = findInvoice(DECEMBER);
+        assertThat(invoice.getTotalAmount()).isEqualByComparingTo(won(2_805_000));
+        assertThat(findLines(invoice).get(1).getSupplyAmount()).isEqualByComparingTo(won(-150_000));
+    }
+
+    @Test
+    @DisplayName("한 번 넣은 조정은 다음 달에 되풀이하지 않는다")
+    void doesNotRepeatAdjustment() {
+        ContractTerm after = renewAfterNovemberBilling(3_300_000);
+        billingService.createInvoice(List.of(after), DECEMBER);
+
+        billingService.createInvoice(List.of(after), DECEMBER.plusMonths(1));
+
+        Invoice invoice = findInvoice(DECEMBER.plusMonths(1));
+        assertThat(findLines(invoice)).extracting(InvoiceLine::isAdjustment).containsExactly(false);
+    }
+
+    @Test
+    @DisplayName("신규 계약이 늦게 승인되면 빠진 달 금액을 모두 조정 줄로 넣는다")
+    void addsMissedMonthOfNewContract() {
+        ContractTerm term = term(NOVEMBER_START, END, 1_000_000, null, null);
+        addMgmt(term, CLEANING, 200_000);
+
+        billingService.createInvoice(List.of(term), DECEMBER);
+
+        Invoice invoice = findInvoice(DECEMBER);
+        assertThat(invoice.getTotalAmount()).isEqualByComparingTo(won(2_640_000));
+        assertThat(findLines(invoice)).extracting(InvoiceLine::isAdjustment)
+                .containsExactly(false, false, true, true);
+    }
+
+    @Test
+    @DisplayName("청구한 적이 없는 이관 계약은 지난달 금액을 청구하지 않는다")
+    void ignoresPastOfLegacyContract() {
+        ReflectionTestUtils.setField(contract, "source", ContractSource.LEGACY);
+        ContractTerm term = term(NOVEMBER_START, END, 1_000_000, null, null);
+
+        billingService.createInvoice(List.of(term), DECEMBER);
+
+        assertThat(findInvoice(DECEMBER).getTotalAmount()).isEqualByComparingTo(won(1_100_000));
+    }
+
+    @Test
+    @DisplayName("취소한 청구는 이미 청구한 금액으로 세지 않는다")
+    void ignoresCancelledInvoice() {
+        ContractTerm term = term(NOVEMBER_START, END, 1_000_000, null, null);
+        billingService.createInvoice(List.of(term), NOVEMBER);
+        ReflectionTestUtils.setField(findInvoice(NOVEMBER), "status", InvoiceStatus.CANCELLED);
+
+        billingService.createInvoice(List.of(term), DECEMBER);
+
+        assertThat(findInvoice(DECEMBER).getTotalAmount()).isEqualByComparingTo(won(2_200_000));
+    }
+
+    @Test
+    @DisplayName("조정 때문에 합계가 음수면 만들지 않고 다음 달에 뺀다")
+    void carriesNegativeTotalToNextMonth() {
+        ContractTerm november = term(NOVEMBER_START, LocalDate.of(2026, 11, 30), 3_000_000, null, null);
+        ContractTerm later = term(START, END, 1_000_000, null, null);
+        billingService.createInvoice(List.of(november), NOVEMBER);
+        ReflectionTestUtils.setField(november, "rent", won(1_500_000));
+
+        assertThat(billingService.createInvoice(List.of(later), DECEMBER)).isFalse();
+        assertThat(billingService.createInvoice(List.of(later), DECEMBER.plusMonths(1))).isTrue();
+
+        assertThat(findInvoice(DECEMBER.plusMonths(1)).getTotalAmount()).isEqualByComparingTo(won(550_000));
+    }
+
+    // 11월에 300만원을 청구한 뒤, 11월 16일부터 임대료가 바뀌는 갱신이 승인된 상황
+    private ContractTerm renewAfterNovemberBilling(long newRent) {
+        ContractTerm before = term(NOVEMBER_START, END, 3_000_000, null, null);
+        billingService.createInvoice(List.of(before), NOVEMBER);
+        before.endBefore(LocalDate.of(2026, 11, 16));
+        return term(LocalDate.of(2026, 11, 16), END, newRent, null, null);
+    }
+
+    private Invoice findInvoice(YearMonth month) {
+        entityManager.flush();
+        return invoiceRepository.findAll().stream()
+                .filter(invoice -> invoice.getBillingMonth().equals(month.atDay(1)))
+                .findFirst().orElseThrow();
+    }
+
     private Invoice findInvoice() {
         entityManager.flush();
         entityManager.clear();
@@ -200,7 +314,7 @@ class BillingServiceTest {
     }
 
     private ContractTerm term(LocalDate start, LocalDate end, long rent, LocalDate freeStart, LocalDate freeEnd) {
-        ContractChangeRequest change = new ContractChangeRequest(1L, CONTRACT, ContractChangeType.NEW,
+        ContractChangeRequest change = new ContractChangeRequest(1L, contract.getId(), ContractChangeType.NEW,
                 start, end, won(rent), freeStart, freeEnd, 2L);
         return entityManager.persist(ContractTerm.from(change, unitId));
     }
