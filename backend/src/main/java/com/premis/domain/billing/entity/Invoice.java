@@ -2,6 +2,7 @@ package com.premis.domain.billing.entity;
 
 /*
  * 1229_김주형_월 청구 엔티티 생성
+ * 1230_김주형_취소 정보 추가
  */
 
 import com.premis.global.common.BaseEntity;
@@ -19,6 +20,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 
 // 계약 1건의 한 달 청구서. 임대료와 관리비 줄은 InvoiceLine에 있다
@@ -63,6 +65,16 @@ public class Invoice extends BaseEntity {
     // 이 청구서를 만든 배치 실행 번호
     @Column(name = "batch_run_id", updatable = false)
     private Long batchRunId;
+
+    // 취소한 청구만 값이 있다
+    @Column(name = "cancelled_by")
+    private Long cancelledBy;
+
+    @Column(name = "cancelled_at")
+    private OffsetDateTime cancelledAt;
+
+    @Column(name = "cancel_reason", length = 500)
+    private String cancelReason;
 
     // 월 청구로 만든 청구서는 미납으로 시작하고, 납부기한은 청구월 말일이다
     public Invoice(Long contractId, Long contractTermId, YearMonth billingMonth, BigDecimal totalAmount,

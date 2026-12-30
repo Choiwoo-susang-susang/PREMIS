@@ -3,6 +3,7 @@ package com.premis.domain.accounting.repository;
 /*
  * 1223_이관용_전표 JPA 저장소 생성
  * 1224_이관용_전표 검색 추가
+ * 1230_김주형_청구의 전표 찾기 추가
  */
 
 
@@ -16,6 +17,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Pageable;
 import java.util.List;
+import java.util.Optional;
 
 import java.time.LocalDate;
 
@@ -52,6 +54,8 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
             order by e.entryDate desc, e.id desc
             """)
     List<JournalEntry> findWithLines(@Param("entryIds") List<Long> entryIds);
+
+    Optional<JournalEntry> findByInvoiceId(Long invoiceId);
 
     @Query("select new com.premis.domain.accounting.dto.JournalTotal("
             + "coalesce(sum(l.debit), 0), coalesce(sum(l.credit), 0)) "
