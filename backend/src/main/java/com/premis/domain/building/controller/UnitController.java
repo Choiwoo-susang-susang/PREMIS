@@ -3,18 +3,16 @@ package com.premis.domain.building.controller;
 /*
  * 1217_김주형_호실 API 생성 (API-21, 22, 24, 25)
  * 1222_김주형_호실 상세 API 추가 (API-23)
+ * 1230_김암_공실 호실 목록 API 추가 (API-101)
  */
 
-import com.premis.domain.building.dto.ActiveResponse;
-import com.premis.domain.building.dto.ActiveUpdateRequest;
-import com.premis.domain.building.dto.IdResponse;
-import com.premis.domain.building.dto.UnitDetailResponse;
-import com.premis.domain.building.dto.UnitResponse;
-import com.premis.domain.building.dto.UnitSaveRequest;
+import com.premis.domain.building.dto.*;
 import com.premis.domain.building.entity.UnitStatus;
 import com.premis.domain.building.service.UnitService;
 import com.premis.global.common.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -38,7 +36,7 @@ public class UnitController {
     public UnitController(UnitService unitService) {
         this.unitService = unitService;
     }
-    
+
     @GetMapping("/api/buildings/{buildingId}/units")
     public ApiResponse<List<UnitResponse>> getUnits(@PathVariable Long buildingId,
                                                     @RequestParam(required = false) Integer floor,
@@ -69,7 +67,18 @@ public class UnitController {
 
     @PatchMapping("/api/units/{unitId}/active")
     public ApiResponse<ActiveResponse> changeUnitActive(@PathVariable Long unitId,
-                                                       @Valid @RequestBody ActiveUpdateRequest request) {
+                                                        @Valid @RequestBody ActiveUpdateRequest request) {
         return ApiResponse.ok(unitService.changeUnitActive(unitId, request.isActive()));
+    }
+
+    @GetMapping("/api/units/vacant")
+    public ApiResponse<VacantUnitListResponse> getVacantUnits(
+            @RequestParam(required = false) String district,
+            @RequestParam(required = false) Long buildingId,
+            @RequestParam(defaultValue = "LOSS") VacantUnitSort sort,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
+    ) {
+        return ApiResponse.ok(unitService.getVacantUnits(district, buildingId, sort, page, size));
     }
 }

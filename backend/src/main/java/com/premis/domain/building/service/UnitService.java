@@ -4,13 +4,10 @@ package com.premis.domain.building.service;
  * 1217_김주형_호실 등록·조회·수정·사용 중지 생성
  * 1222_김주형_목표 임대료 저장, 임대 상태·공실 일수, 호실 상세 추가
  * 1227_김암_호실 목록에 누적 공실 손실 추가
+ * 1230_김암_공실 호실 목록 조회 추가
  */
 
-import com.premis.domain.building.dto.ActiveResponse;
-import com.premis.domain.building.dto.IdResponse;
-import com.premis.domain.building.dto.UnitDetailResponse;
-import com.premis.domain.building.dto.UnitResponse;
-import com.premis.domain.building.dto.UnitSaveRequest;
+import com.premis.domain.building.dto.*;
 import com.premis.domain.building.entity.Building;
 import com.premis.domain.building.entity.Unit;
 import com.premis.domain.building.entity.UnitStatus;
@@ -27,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -45,8 +43,7 @@ public class UnitService {
     public UnitService(UnitRepository unitRepository,
                        BuildingRepository buildingRepository,
                        ContractPeriodService contractPeriodService,
-                       NoiService noiService
-    ) {
+                       NoiService noiService) {
         this.unitRepository = unitRepository;
         this.buildingRepository = buildingRepository;
         this.contractPeriodService = contractPeriodService;
@@ -67,7 +64,7 @@ public class UnitService {
                     var lease = leaseOf(unit, leases);
                     // 임대 중이거나 사용 중지한 호실은 공실 시작일이 없어 누적 공실 손실이 null이다
                     var loss = noiService.calculateCumulativeVacancyLoss(
-                            unit.getTargetRent(), lease.vacantSince(),baseDate
+                            unit.getTargetRent(), lease.vacantSince(), baseDate
                     );
                     return UnitResponse.of(unit, lease, loss);
                 })
@@ -119,12 +116,53 @@ public class UnitService {
         return new ActiveResponse(unitId, active);
     }
 
+    // 오늘 기준으로 비어있는 호실을 월 기회 손실과 함께 보여준다. 승인 대기 호실도 공실이다.
+    public VacantUnitListResponse getVacantUnits(
+            String district,
+            Long buildingId,
+            VacantUnitSort sort,
+            int page,
+            int size
+    ) {
+        var vacancyCandidates = unitRepository.findVacancyCandidates(district, buildingId);
+        var unitLeases = contractPeriodService.findUnitLeases(vacancyCandidates);
+
+        Comparator<VacantUnitResponse> comparator = sort == VacantUnitSort.DAYS
+                ? Comparator.comparing(VacantUnitResponse::vacantDays).reversed()
+                : Comparator.comparing(VacantUnitResponse::monthlyVacancyLoss).reversed();
+
+        var rows = vacancyCandidates.stream()
+                .filter(unit -> {
+                    var leases = unitLeases.get(unit.getId());
+                    return leases.leaseStatus() != UnitStatus.LEASED;
+                })
+                .map(unit -> VacantUnitResponse.of(unit, unitLeases.get(unit.getId())))
+                .sorted(comparator)
+                .toList();
+
+        var lossTotal = rows.stream()
+                .map(VacantUnitResponse::monthlyVacancyLoss)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        var targetMissInput = (int) rows.stream()
+                .filter(row ->
+                        row.targetRent().signum() == 0)
+                .count();
+        var content = rows.stream()
+                .skip((long) page * size)
+                .limit(size)
+                .toList();
+        var totalPages = (rows.size() + size - 1) / size;
+        return new VacantUnitListResponse(content, page, size, rows.size(), totalPages, lossTotal, targetMissInput);
+
+    }
+
     // 0층은 없다. 지하 1층은 -1로 입력한다
     private void checkFloor(int floor) {
         if (floor == 0) {
             throw new BusinessException(ErrorCode.INVALID_FLOOR);
         }
     }
+
 
     // 목표 임대료를 비우면 0(목표 미입력)으로 저장한다
     private BigDecimal zeroIfNull(BigDecimal amount) {
