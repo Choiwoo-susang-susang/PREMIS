@@ -29,4 +29,6 @@ public interface BatchRunRepository extends JpaRepository<BatchRun, Long> {
             """)
     Page<BatchRun> search(@Param("jobType") BatchJobType jobType, @Param("targetMonth") LocalDate targetMonth,
                           @Param("status") BatchRunStatus status, Pageable pageable);
+    boolean
+    existsByJobTypeAndStatus(BatchJobType jobType, BatchRunStatus status);
 }

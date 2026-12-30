@@ -6,14 +6,15 @@ package com.premis.batch.job;
 import com.premis.batch.admin.BatchJobType;
 import com.premis.batch.admin.BatchRun;
 import com.premis.batch.admin.BatchRunRepository;
+import com.premis.domain.noi.service.MonthCloseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
-import org.springframework.batch.core.job.JobExecutionException;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.step.StepExecution;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 
 import java.time.YearMonth;
@@ -25,29 +26,58 @@ public class MonthCloseJobRunner {
     private final BatchRunRepository batchRunRepository;
     private final JobOperator jobOperator;
     private final Job monthCloseJob;
+    private final MonthCloseService monthCloseService;
+    private final TaskExecutor applicationTaskExecutor;
+
+    // 재계산할 수 있는지 확인하고, 배치는 뒤에서 실행한 채로 바로 돌아온다.
+    public BatchRun start(
+            YearMonth targetMonth,
+            Long triggeredBy
+    ) {
+        // 재계산할 수있는지 확인
+        monthCloseService.validateRecalculable(targetMonth);
+
+        // 이력저장
+        var batchRun = saveRunning(targetMonth, triggeredBy);
+
+        applicationTaskExecutor.execute(() -> execute(batchRun));
+
+        return batchRun;
+    }
 
     public BatchRun run(
             YearMonth targetMonth,
             Long triggeredBy
-    ) throws JobExecutionException {
-        var batchRun = batchRunRepository.save(BatchRun.start(
-                BatchJobType.MONTH_CLOSE, targetMonth, triggeredBy
-        ));
+    ) {
+        return execute(saveRunning(targetMonth, triggeredBy));
+    }
 
-        var params = new JobParametersBuilder()
-                .addLong("batchRunId",batchRun.getId())
-                .addString("targetMonth", targetMonth.toString())
-                .toJobParameters();
-        var execution = jobOperator.start(monthCloseJob, params);
+    // 실행 중 상태로 이력을 저장한다.
+    private BatchRun saveRunning(YearMonth targetMonth, Long triggeredBy){
+        return batchRunRepository.
+                save(BatchRun.start(BatchJobType.MONTH_CLOSE, targetMonth, triggeredBy));
+    }
 
-        if (execution.getStatus() == BatchStatus.COMPLETED) {
-           batchRun.succeed(countProcessed(execution));
-        } else {
-            batchRun.fail(findErrorMessage(execution));
+    // 배치를 실행하고 결과를 이력에 저장한다.
+    private BatchRun execute(BatchRun batchRun) {
+        try {
+                var params = new JobParametersBuilder()
+                        .addLong("batchRunId", batchRun.getId())
+                        .addString("targetMonth", YearMonth
+                                .from(batchRun.getTargetMonth())
+                                .toString())
+                        .toJobParameters();
+                var execution = jobOperator.start(monthCloseJob, params);
+                if (execution.getStatus() == BatchStatus.COMPLETED) {
+                    batchRun.succeed(countProcessed(execution));
+                } else {
+                    batchRun.fail(findErrorMessage(execution));
+                }
+        } catch (Exception e) {
+            batchRun.fail(e.getMessage());
         }
         return batchRunRepository.save(batchRun);
     }
-
     // Step이 처리한 건수를 더한다.
     private int countProcessed(JobExecution execution) {
         return (int) execution

@@ -13,6 +13,7 @@ package com.premis.global.exception;
  * 1225_백종민_알림함 관련 오류코드 추가
  * 1229_김암_월마감 오류 코드 추가
  * 1230_김주형_배치 실행 오류 코드 추가
+ * 1230_김암_실행중 배치 오류 코드 추가
  */
 
 import org.springframework.http.HttpStatus;
@@ -92,7 +93,6 @@ public enum ErrorCode {
     NOT_NOTIFICATION_RECIPIENT(HttpStatus.FORBIDDEN, "본인이 받은 알림만 읽음으로 바꿀 수 있습니다."),
 
     // 배치 실행 오류 코드
-    BATCH_ALREADY_RUNNING(HttpStatus.CONFLICT, "같은 배치가 이미 실행 중입니다. 끝난 뒤 다시 실행해 주세요."),
     BATCH_NOT_SUPPORTED(HttpStatus.BAD_REQUEST, "아직 직접 실행할 수 없는 배치입니다."),
     BATCH_RUN_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 배치 실행 이력을 찾을 수 없습니다."),
 
@@ -103,6 +103,7 @@ public enum ErrorCode {
     MONTH_CLOSE_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 월의 마감 정보를 찾을 수 없습니다."),
     MONTH_ALREADY_LOCKED(HttpStatus.CONFLICT, "해당 월은 이미 마감이 확정되었습니다."),
     MONTH_NOT_LOCKED(HttpStatus.CONFLICT, "마감이 확정된 월만 마감을 취소할 수 있습니다."),
+    BATCH_ALREADY_RUNNING(HttpStatus.CONFLICT, "이미 실행중인 배치가 있습니다. 끝난 뒤 다시 시도해 주세요."),
     MONTH_CLOSE_LOCKED(HttpStatus.CONFLICT, "마감이 확정된 월의 KPI는 변경할 수 없습니다.");
 
     private final HttpStatus status;
