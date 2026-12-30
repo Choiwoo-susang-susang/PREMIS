@@ -2,6 +2,7 @@ package com.premis.batch.job;
 
 /*
  1229_김암_월마감 실행 결과가 배치 실행 이력에 저장되는지 검증하는 테스트 구현
+ 1230_김암_배치를 뒤에서 실행하고 바로 돌아오는지 검증 추가
  */
 
 import com.premis.batch.admin.BatchRunRepository;
@@ -20,8 +21,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.YearMonth;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -82,5 +88,39 @@ class MonthCloseJobRunnerTest {
 
         assertThat(second.getId()).isNotEqualTo(first.getId());
         assertThat(second.getStatus()).isEqualTo(BatchRunStatus.SUCCESS);
+    }
+
+    // 배치가 끝나기 전에 바로 돌아오고, 배치는 뒤에서 끝까지 실행된다.
+    @Test
+    void startReturnsBeforeBatchFinishes() {
+        var finishBatch = new CountDownLatch(1);
+        when(noiService.aggregateAndSaveAllMonthlyKpis(MONTH)).thenAnswer(invocation -> {
+            finishBatch.await(5, TimeUnit.SECONDS);
+            return List.of(mock(BuildingMonthKpi.class));
+        });
+
+        var id = monthCloseJobRunner.start(MONTH, null).getId();
+
+        assertThat(statusOf(id)).isEqualTo(BatchRunStatus.RUNNING);
+        finishBatch.countDown();
+        await().atMost(5, TimeUnit.SECONDS)
+                .untilAsserted(() -> assertThat(statusOf(id)).isEqualTo(BatchRunStatus.SUCCESS));
+    }
+
+    // 재계산할 수 없는 월이면 이력을 남기지 않고 거절한다.
+    @Test
+    void startSavesNothingWhenRejected() {
+        var before = batchRunRepository.count();
+        doThrow(new BusinessException(ErrorCode.MONTH_CLOSE_LOCKED))
+                .when(monthCloseService).validateRecalculable(MONTH);
+
+        assertThatThrownBy(() -> monthCloseJobRunner.start(MONTH, null))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(batchRunRepository.count()).isEqualTo(before);
+    }
+
+    private BatchRunStatus statusOf(Long id) {
+        return batchRunRepository.findById(id).orElseThrow().getStatus();
     }
 }
