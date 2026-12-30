@@ -7,10 +7,10 @@ package com.premis.domain.upload.entity;
 
 
 public enum UploadType {
-    DEPOSIT,
-    EXPENSE,
-    LEGACY_CONTRACT,
-    LEGACY_PAYMENT;
+    DEPOSIT,    // 입금
+    EXPENSE,    // 운영비
+    LEGACY_CONTRACT,    //계약 대장
+    LEGACY_PAYMENT;     //수납 대장
 
     public boolean isMigration() {
         return switch (this) {

@@ -13,6 +13,7 @@ package com.premis.global.exception;
  * 1225_백종민_알림함 관련 오류코드 추가
  * 1229_김암_월마감 오류 코드 추가
  * 1230_김주형_배치 실행 오류 코드 추가
+ * 1230_김주형_청구 조회 오류 코드 추가
  * 1230_김암_실행중 배치 오류 코드 추가
  * 1230_백종민_없는 입금을 찾을 때 쓰는 오류 코드 추가
  */
@@ -33,6 +34,9 @@ public enum ErrorCode {
     INCOMPLETE_UNIT_INPUT(HttpStatus.BAD_REQUEST, "층수, 층당 호실 수, 호실 면적은 함께 입력해 주세요."),
     DUPLICATE_UNIT_NO(HttpStatus.CONFLICT,  "같은 건물에 이미 있는 호실 번호입니다."),
     UNIT_HAS_CONTRACT(HttpStatus.CONFLICT,  "진행 중이거나 시작 전인 계약이 있어 사용을 중지할 수 없습니다."),
+
+    //엑셀 업로드 오류 코드
+    UPLOAD_NOT_FOUND(HttpStatus.NOT_FOUND,"해당 업로드 이력을 찾을 수 없습니다."),
 
     //청구 전표 오류 코드
     INVALID_JOURNAL_AMOUNT(HttpStatus.BAD_REQUEST, "전표 금액은 0보다 커야 합니다."),
@@ -95,6 +99,9 @@ public enum ErrorCode {
 
     // 입금 오류 코드
     DEPOSIT_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 입금을 찾을 수 없습니다."),
+
+    // 청구 오류 코드
+    INVOICE_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 청구를 찾을 수 없습니다."),
 
     // 배치 실행 오류 코드
     BATCH_NOT_SUPPORTED(HttpStatus.BAD_REQUEST, "아직 직접 실행할 수 없는 배치입니다."),
