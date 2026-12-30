@@ -4,6 +4,7 @@
  * 1221_이관용_typescript로 변경
  * 1226_백종민_알림주소에 알림 화면 연결
  * 1230_백종민_결재함 주소에 결재함 화면 연결
+ * 1230_백종민_결재 상세 주소에 결재 상세 화면 연결
  */
 
 
@@ -17,6 +18,7 @@ import BuildingListPage from '../features/building/pages/BuildingListPage'
 import NotificationPage from '../features/notification/pages/NotificationPage'
 import JournalListPage from '../features/accounting/pages/JournalListPage'
 import ApprovalListPage from '../features/approval/pages/ApprovalListPage'
+import ApprovalDetailPage from '../features/approval/pages/ApprovalDetailPage'
 
 
 
@@ -59,6 +61,7 @@ export default function AppRoutes() {
         <Route path="/tenants" element={<h2>임차인</h2>} />
         <Route path="/contracts" element={<h2>계약</h2>} />
         <Route path="/approvals" element={<ApprovalListPage />} />
+        <Route path="/approvals/:approvalId" element={<ApprovalDetailPage />} />
         <Route path="/invoices" element={<h2>청구 내역</h2>} />
         <Route path="/payments" element={<h2>입금 처리</h2>} />
         <Route path="/receivables" element={<h2>미수 현황</h2>} />
