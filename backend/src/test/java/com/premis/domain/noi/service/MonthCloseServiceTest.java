@@ -2,11 +2,13 @@ package com.premis.domain.noi.service;
 
 /*
  1229_김암_월마감 생성·검토·확정·취소·조회를 검증하는 테스트를 NoiServiceTest에서 분리하고 생성·검토 검증 추가
+ 1230_김암_재계산할 수 없는 월을 거절하는지 검증 추가
  */
 
 import com.premis.batch.admin.BatchJobType;
 import com.premis.batch.admin.BatchRun;
 import com.premis.batch.admin.BatchRunRepository;
+import com.premis.batch.admin.BatchRunStatus;
 import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.noi.entity.MonthClose;
 import com.premis.domain.noi.entity.MonthCloseStatus;
@@ -75,6 +77,47 @@ class MonthCloseServiceTest {
         monthCloseService.prepareMonthClose(targetMonth);
 
         verify(monthCloseRepository, never()).save(any());
+    }
+
+    // 마감 정보가 없는 월은 처음 집계하는 월이므로 재계산할 수 있다.
+    @Test
+    void allowsRecalculateWhenMonthCloseIsMissing() {
+        when(monthCloseRepository.findById(monthStart)).thenReturn(Optional.empty());
+
+        assertThatCode(() -> monthCloseService.validateRecalculable(targetMonth))
+                .doesNotThrowAnyException();
+    }
+
+    // 아직 확정하지 않은 월은 재계산할 수 있다.
+    @Test
+    void allowsRecalculateWhenMonthIsNotLocked() {
+        when(monthCloseRepository.findById(monthStart)).thenReturn(Optional.of(monthClose));
+        when(monthClose.getStatus()).thenReturn(MonthCloseStatus.REVIEW);
+
+        assertThatCode(() -> monthCloseService.validateRecalculable(targetMonth))
+                .doesNotThrowAnyException();
+    }
+
+    // 확정된 월은 재계산할 수 없다.
+    @Test
+    void rejectsRecalculateWhenMonthIsLocked() {
+        when(monthCloseRepository.findById(monthStart)).thenReturn(Optional.of(monthClose));
+        when(monthClose.getStatus()).thenReturn(MonthCloseStatus.LOCKED);
+
+        assertThatThrownBy(() -> monthCloseService.validateRecalculable(targetMonth))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_LOCKED));
+    }
+
+    // 월마감 배치가 이미 실행 중이면 재계산할 수 없다.
+    @Test
+    void rejectsRecalculateWhenBatchIsRunning() {
+        when(batchRunRepository.existsByJobTypeAndStatus(BatchJobType.MONTH_CLOSE, BatchRunStatus.RUNNING))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> monthCloseService.validateRecalculable(targetMonth))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BATCH_ALREADY_RUNNING));
     }
 
     // 집계가 끝난 월을 검토 중으로 바꾸고 배치 실행을 연결한다.

@@ -1,5 +1,7 @@
 package com.premis.domain.noi.controller;
 
+import com.premis.batch.admin.BatchRun;
+import com.premis.batch.job.MonthCloseJobRunner;
 import com.premis.domain.noi.entity.MonthClose;
 import com.premis.domain.noi.entity.MonthCloseStatus;
 import com.premis.domain.noi.service.MonthCloseService;
@@ -40,6 +42,9 @@ public class MonthCloseControllerTest {
 
     @MockitoBean
     private MonthCloseService monthCloseService;
+
+    @MockitoBean
+    private MonthCloseJobRunner monthCloseJobRunner;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -185,9 +190,9 @@ public class MonthCloseControllerTest {
         Mockito.verify(monthCloseService).cancelMonthClose(month);
     }
 
-    // 이미 확정된 월이거나 KPI가 계산되지 않은 건물이 있으면 확정하지 않고 409와 공통 오류 메시지를 반환한다.
+    // 이미 확정된 월이거나, KPI가 계산되지 않은 건물이 있거나, 최근 배치가 성공하지 않았으면 확정하지 않고 409와 공통 오류 메시지를 반환한다.
     @ParameterizedTest
-    @EnumSource(value = ErrorCode.class, names = {"MONTH_ALREADY_LOCKED", "KPI_NOT_CALCULATED"})
+    @EnumSource(value = ErrorCode.class, names = {"MONTH_ALREADY_LOCKED", "KPI_NOT_CALCULATED", "MONTH_CLOSE_BATCH_NOT_SUCCEEDED"})
     void returnsConflictWhenMonthCannotBeConfirmed(ErrorCode errorCode) throws Exception {
         // given: 사용자는 찾았지만 서비스가 확정을 거절하는 상황
         var month = YearMonth.of(2026, 1);
@@ -209,5 +214,56 @@ public class MonthCloseControllerTest {
                 .andExpect(jsonPath("$.message").value(errorCode.getMessage()));
 
         Mockito.verify(monthCloseService).confirmMonthClose(month, userId);
+    }
+
+    // 재계산을 요청하면 배치를 시작하고 202와 배치 실행 ID를 바로 반환한다.
+    @Test
+    void acceptsRecalculateRequest() throws Exception {
+        var month = YearMonth.of(2026, 1);
+        givenUser("test-user", 1L);
+        var batchRun = Mockito.mock(BatchRun.class);
+        Mockito.when(batchRun.getId()).thenReturn(7L);
+        Mockito.when(monthCloseJobRunner.start(month, 1L)).thenReturn(batchRun);
+
+        mockMvc.perform(post("/api/month-closes/{month}/recalculate", month)
+                        .with(jwt().jwt(token -> token.subject("test-user"))
+                                .authorities(Role.ACCOUNTANT.authority())))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.batchRunId").value(7));
+    }
+
+    // 확정된 월이거나 배치가 실행 중이면 재계산하지 않고 409와 공통 오류 메시지를 반환한다.
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"MONTH_CLOSE_LOCKED", "BATCH_ALREADY_RUNNING"})
+    void returnsConflictWhenMonthCannotBeRecalculated(ErrorCode errorCode) throws Exception {
+        var month = YearMonth.of(2026, 1);
+        givenUser("test-user", 1L);
+        Mockito.when(monthCloseJobRunner.start(month, 1L)).thenThrow(new BusinessException(errorCode));
+
+        mockMvc.perform(post("/api/month-closes/{month}/recalculate", month)
+                        .with(jwt().jwt(token -> token.subject("test-user"))
+                                .authorities(Role.ACCOUNTANT.authority())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value(errorCode.getMessage()));
+    }
+
+    // 회계 담당자가 아니면 재계산을 요청할 수 없다.
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = "ACCOUNTANT", mode = EnumSource.Mode.EXCLUDE)
+    void rejectsRecalculateWithoutPermission(Role role) throws Exception {
+        mockMvc.perform(post("/api/month-closes/2026-01/recalculate")
+                        .with(jwt().authorities(role.authority())))
+                .andExpect(status().isForbidden());
+
+        Mockito.verifyNoInteractions(monthCloseJobRunner);
+    }
+
+    // JWT의 사용자 식별값으로 찾을 계정을 준비한다.
+    private void givenUser(String subject, Long userId) {
+        var userAccount = Mockito.mock(UserAccount.class);
+        Mockito.when(userAccount.getId()).thenReturn(userId);
+        Mockito.when(userAccountRepository.findByKeycloakSub(subject)).thenReturn(Optional.of(userAccount));
     }
 }

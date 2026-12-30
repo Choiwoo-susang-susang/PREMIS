@@ -4,7 +4,7 @@ package com.premis.batch.scheduler;
  * 1229_김주형_월 청구 실행 시각 테스트 생성
  */
 
-import com.premis.batch.job.MonthlyBillingJob;
+import com.premis.batch.job.MonthlyBillingJobRunner;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -37,7 +37,7 @@ class BatchSchedulerTest {
     @Test
     @DisplayName("자동 실행은 이번 달을 청구하고 실행한 사용자는 비워 둔다")
     void billsCurrentMonth() {
-        MonthlyBillingJob job = mock(MonthlyBillingJob.class);
+        MonthlyBillingJobRunner job = mock(MonthlyBillingJobRunner.class);
 
         new BatchScheduler(job).runMonthlyBilling();
 
