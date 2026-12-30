@@ -1,5 +1,6 @@
 /*
  * 1225_백종민_받은 알림을 보고 읽는 알림 화면 추가
+ * 1230_백종민_결재 알림을 누르면 그 결재의 상세 화면으로 가는 기능 추가
  */
 
 import { useEffect, useState } from 'react'
@@ -9,9 +10,9 @@ import { useAuth } from '../../../hooks/useAuth'
 import { getNotifications, readAllNotifications, readNotification } from '../api'
 import NotificationList from '../components/NotificationList'
 
-// 알림을 누르면 갈 주소. 결재 상세 화면이 생기면 `/approvals/${item.linkId}`로 바꾼다
+// 알림을 누르면 갈 주소
 function linkPath(item: NotificationItem): string | null {
-  return item.linkType === 'APPROVAL' ? '/approvals' : null
+  return item.linkType === 'APPROVAL' ? `/approvals/${item.linkId}` : null
 }
 
 export default function NotificationPage() {
