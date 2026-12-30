@@ -4,11 +4,15 @@ package com.premis.domain.building.service;
  * 1217_김주형_호실 등록·수정·사용 중지 규칙 테스트 생성
  * 1222_김주형_목표 임대료 저장, 호실 목록·상세 테스트 추가
  * 1227_김암_호실별 누적 공실 손실 테스트 추가
+ * 1230_김암_공실 호실 목록 테스트 추가
  */
 
 import com.premis.domain.building.dto.UnitDetailResponse;
 import com.premis.domain.building.dto.UnitResponse;
 import com.premis.domain.building.dto.UnitSaveRequest;
+import com.premis.domain.building.dto.VacantUnitListResponse;
+import com.premis.domain.building.dto.VacantUnitResponse;
+import com.premis.domain.building.dto.VacantUnitSort;
 import com.premis.domain.building.entity.Building;
 import com.premis.domain.building.entity.Unit;
 import com.premis.domain.building.entity.UnitStatus;
@@ -223,6 +227,70 @@ class UnitServiceTest {
         assertThat(detail.expiring()).isTrue();
         assertThat(detail.contract()).isEqualTo(contract);
         assertThat(detail.unpaidAmount()).isNull();
+    }
+
+    @Test
+    @DisplayName("공실 목록은 임대 중인 호실을 빼고 승인 대기 호실은 표시해서 넣는다")
+    void listsVacantAndPendingUnits() {
+        givenVacancyCandidates(Map.of(10L, LEASED, 11L, VACANT, 12L, PENDING),
+                unit(10L, "101", "3000000"), unit(11L, "102", "2000000"), unit(12L, "103", "1000000"));
+
+        VacantUnitListResponse result = unitService.getVacantUnits(null, null, VacantUnitSort.LOSS, 0, 20);
+
+        assertThat(result.content()).extracting(VacantUnitResponse::unitId).containsExactly(11L, 12L);
+        assertThat(result.content()).extracting(VacantUnitResponse::pendingApproval).containsExactly(false, true);
+        assertThat(result.content().getFirst().buildingName()).isEqualTo("가람타워");
+        assertThat(result.content().getFirst().district()).isEqualTo("강남구");
+    }
+
+    @Test
+    @DisplayName("공실 목록은 기회 손실이 큰 순이나 공실이 오래된 순으로 정렬한다")
+    void sortsVacantUnits() {
+        givenVacancyCandidates(Map.of(10L, vacantFor(5), 11L, vacantFor(90), 12L, vacantFor(30)),
+                unit(10L, "101", "3000000"), unit(11L, "102", "1000000"), unit(12L, "103", "2000000"));
+
+        assertThat(unitService.getVacantUnits(null, null, VacantUnitSort.LOSS, 0, 20).content())
+                .extracting(VacantUnitResponse::unitId).containsExactly(10L, 12L, 11L);
+        assertThat(unitService.getVacantUnits(null, null, VacantUnitSort.DAYS, 0, 20).content())
+                .extracting(VacantUnitResponse::unitId).containsExactly(11L, 12L, 10L);
+    }
+
+    @Test
+    @DisplayName("공실 목록을 페이지로 잘라도 합계는 전체 공실 기준이다")
+    void sumsAllVacantUnitsRegardlessOfPage() {
+        givenVacancyCandidates(Map.of(10L, VACANT, 11L, VACANT, 12L, VACANT),
+                unit(10L, "101", "3000000"), unit(11L, "102", "2000000"), unit(12L, "103", "0"));
+
+        VacantUnitListResponse result = unitService.getVacantUnits(null, null, VacantUnitSort.LOSS, 1, 2);
+
+        assertThat(result.content()).extracting(VacantUnitResponse::unitId).containsExactly(12L);
+        assertThat(result.totalElements()).isEqualTo(3);
+        assertThat(result.totalPages()).isEqualTo(2);
+        assertThat(result.totalMonthlyVacancyLoss()).isEqualByComparingTo("5000000");
+        assertThat(result.targetMissingCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("공실이 없으면 빈 목록과 0원을 돌려준다")
+    void returnsZeroWhenNoVacantUnits() {
+        givenVacancyCandidates(Map.of(10L, LEASED), unit(10L, "101", "3000000"));
+
+        VacantUnitListResponse result = unitService.getVacantUnits(null, null, VacantUnitSort.LOSS, 0, 20);
+
+        assertThat(result.content()).isEmpty();
+        assertThat(result.totalElements()).isZero();
+        assertThat(result.totalPages()).isZero();
+        assertThat(result.totalMonthlyVacancyLoss()).isEqualByComparingTo("0");
+    }
+
+    // 공실 후보 호실과 호실별 임대 상태를 정한다
+    private void givenVacancyCandidates(Map<Long, UnitLease> leases, Unit... units) {
+        when(unitRepository.findVacancyCandidates(null, null)).thenReturn(List.of(units));
+        when(contractPeriodService.findUnitLeases(List.of(units))).thenReturn(leases);
+    }
+
+    private UnitLease vacantFor(long days) {
+        return new UnitLease(UnitStatus.VACANT, null, false, TODAY.minusDays(days), days);
     }
 
     // 호실을 등록하고 Repository에 넘어간 호실을 꺼낸다

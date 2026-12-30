@@ -1,6 +1,9 @@
 spring:
   application:
     name: premis
+  batch:
+    job:
+      enabled: false
   servlet:
     multipart:
       max-file-size: 20MB

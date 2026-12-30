@@ -4,6 +4,7 @@ package com.premis.domain.contract.service;
  * 1224_백종민_반려된 계약 결재를 고쳐 올리고 승인하면 계약이 바뀌는지 테스트 추가
  * 1224_백종민_승인할 때 쓰는 가상계좌번호 서비스 연결 추가
  * 1225_백종민_결재를 올리고 처리할 때 쓰는 알림 서비스 연결 추가
+ * 1229_백종민_신규 계약을 다시 올릴 때 쓰는 계약 등록 서비스 연결 추가
  */
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,7 +57,7 @@ import tools.jackson.databind.ObjectMapper;
 @Import({JpaAuditingConfig.class, AuditLogService.class, RequestBodyReader.class,
         ApprovalService.class, ApprovalSubmitService.class, ApprovalResubmitService.class,
         ApprovalNotifier.class, NotificationService.class,
-        ContractChangeService.class, ContractConditionService.class, VirtualAccountService.class,
+        ContractService.class, ContractChangeService.class, ContractConditionService.class, VirtualAccountService.class,
         ContractApprovalHandler.class, ContractApprovalReader.class, ContractApprovalResubmitter.class})
 class ContractResubmitTest {
 
@@ -149,7 +150,7 @@ class ContractResubmitTest {
         assertThat(approvalService.getApproval(resubmitted).changeType()).isEqualTo("CHANGE");
     }
 
-    // 신규 계약 결재는 계약이 승인된 적이 없어 이 방법으로 다시 올릴 수 없다
+    // 승인되지 않은 계약의 정정은 다시 올릴 수 없다
     @Test
     void resubmit_throwsNotActive_whenContractNeverApproved() {
         Long rejected = submitAndReject(1_200_000);

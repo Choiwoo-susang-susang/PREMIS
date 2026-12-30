@@ -108,7 +108,9 @@ public class ContractPeriodService {
             return Map.of();
         }
         List<Long> unitIds = units.stream().map(Unit::getId).toList();
-        Map<Long, List<ContractTerm>> termsByUnit = contractTermRepository.findByUnitIdIn(unitIds).stream()
+        Map<Long, List<ContractTerm>> termsByUnit = contractTermRepository
+                .findByUnitIdIn(unitIds)
+                .stream()
                 .collect(Collectors.groupingBy(ContractTerm::getUnitId));
         Set<Long> pendingUnitIds = contractRepository.findPendingUnitIds(unitIds);
 

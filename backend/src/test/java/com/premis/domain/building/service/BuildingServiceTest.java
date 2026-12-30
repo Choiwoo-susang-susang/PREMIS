@@ -3,12 +3,16 @@ package com.premis.domain.building.service;
 /*
  * 1217_김주형_건물 공실 수·구별 요약·사용 중지 규칙 테스트 생성
  * 1222_김주형_호실 자동 생성, 스태킹 플랜, 즐겨찾기·만기 예정 수 테스트 추가
+ * 1228_김주형_건물 상세의 마스터리스 요약 테스트 추가
  */
 
+import com.premis.domain.approval.entity.ApprovalStatus;
 import com.premis.domain.building.dto.BuildingCreateRequest;
 import com.premis.domain.building.dto.BuildingCreateResponse;
+import com.premis.domain.building.dto.BuildingDetailResponse;
 import com.premis.domain.building.dto.BuildingListResponse;
 import com.premis.domain.building.dto.BuildingResponse;
+import com.premis.domain.building.dto.CurrentMasterLease;
 import com.premis.domain.building.dto.DistrictSummary;
 import com.premis.domain.building.dto.StackingFloor;
 import com.premis.domain.building.dto.StackingResponse;
@@ -22,6 +26,8 @@ import com.premis.domain.building.repository.OwnerRepository;
 import com.premis.domain.building.repository.UnitRepository;
 import com.premis.domain.contract.dto.UnitLease;
 import com.premis.domain.contract.service.ContractPeriodService;
+import com.premis.domain.masterlease.entity.MasterLease;
+import com.premis.domain.masterlease.repository.MasterLeaseRepository;
 import com.premis.global.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,6 +41,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +56,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class BuildingServiceTest {
+
+    private static final LocalDate TODAY = LocalDate.now(ZoneId.of("Asia/Seoul"));
 
     private static final UnitLease LEASED =
             new UnitLease(UnitStatus.LEASED, LocalDate.of(2027, 1, 31), true, null, null);
@@ -67,6 +76,8 @@ class BuildingServiceTest {
     private ContractPeriodService contractPeriodService;
     @Mock
     private FavoriteBuildingService favoriteBuildingService;
+    @Mock
+    private MasterLeaseRepository masterLeaseRepository;
     @Captor
     private ArgumentCaptor<List<Unit>> savedUnits;
     @InjectMocks
@@ -203,6 +214,68 @@ class BuildingServiceTest {
                 .satisfies(unit -> assertThat(unit.expiring()).isTrue());
         assertThat(response.floors().getLast().units()).extracting(StackingUnit::leaseStatus)
                 .containsExactly(UnitStatus.PENDING_APPROVAL, UnitStatus.VACANT);
+    }
+
+    @Test
+    @DisplayName("건물 상세는 오늘 유효한 마스터리스를 담고, 시작 전이거나 끝난 것은 담지 않는다")
+    void returnsCurrentMasterLease() {
+        MasterLease next = lease(3L, TODAY.plusDays(1), TODAY.plusYears(1), ApprovalStatus.APPROVED);
+        MasterLease current = lease(2L, TODAY.minusYears(1), TODAY, ApprovalStatus.APPROVED);
+        MasterLease ended = lease(1L, TODAY.minusYears(2), TODAY.minusYears(1).minusDays(1), ApprovalStatus.APPROVED);
+        current.changeContractFile("master-lease/2.pdf");
+
+        BuildingDetailResponse response = getBuildingWith(next, current, ended);
+
+        assertThat(response.masterLease()).isEqualTo(new CurrentMasterLease(2L, TODAY.minusYears(1), TODAY,
+                new BigDecimal("74000000"), new BigDecimal("740000000"), null, null, true));
+        assertThat(response.masterLeasePendingStatus()).isNull();
+    }
+
+    @Test
+    @DisplayName("마스터리스가 없으면 요약과 상태가 모두 비어 있다")
+    void returnsNullWithoutMasterLease() {
+        BuildingDetailResponse response = getBuildingWith();
+
+        assertThat(response.masterLease()).isNull();
+        assertThat(response.masterLeasePendingStatus()).isNull();
+    }
+
+    @Test
+    @DisplayName("승인 대기 건은 유효한 마스터리스로 보지 않고 상태로만 알려 준다")
+    void returnsPendingStatus() {
+        MasterLease rejected = lease(2L, TODAY, TODAY.plusYears(1), ApprovalStatus.REJECTED);
+        MasterLease pending = lease(1L, TODAY, TODAY.plusYears(1), ApprovalStatus.PENDING);
+
+        BuildingDetailResponse response = getBuildingWith(rejected, pending);
+
+        assertThat(response.masterLease()).isNull();
+        assertThat(response.masterLeasePendingStatus()).isEqualTo(ApprovalStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("가장 최근 것이 반려됐을 때만 반려로 알려 준다")
+    void returnsRejectedOnlyWhenLatest() {
+        MasterLease approved = lease(1L, TODAY, TODAY.plusYears(1), ApprovalStatus.APPROVED);
+        MasterLease rejected = lease(2L, TODAY, TODAY.plusYears(1), ApprovalStatus.REJECTED);
+
+        assertThat(getBuildingWith(rejected, approved).masterLeasePendingStatus()).isEqualTo(ApprovalStatus.REJECTED);
+        assertThat(getBuildingWith(approved, rejected).masterLeasePendingStatus()).isNull();
+    }
+
+    // 최근에 올린 순서로 넘긴 마스터리스를 가진 건물의 상세를 찾는다
+    private BuildingDetailResponse getBuildingWith(MasterLease... masterLeases) {
+        Building building = new Building(mock(Owner.class), "가람타워", "서울", "강남구");
+        when(buildingRepository.findById(1L)).thenReturn(Optional.of(building));
+        when(masterLeaseRepository.findByBuilding(1L, null)).thenReturn(List.of(masterLeases));
+        return buildingService.getBuilding(1L);
+    }
+
+    private MasterLease lease(Long id, LocalDate start, LocalDate end, ApprovalStatus status) {
+        MasterLease lease = new MasterLease(building(1L, "강남구"), start, end,
+                new BigDecimal("74000000"), new BigDecimal("740000000"), null, null, 5L);
+        ReflectionTestUtils.setField(lease, "id", id);
+        lease.changeApprovalStatus(status);
+        return lease;
     }
 
     // 건물을 등록하고 Repository에 넘어간 호실 목록을 꺼낸다
