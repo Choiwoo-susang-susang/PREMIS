@@ -9,6 +9,7 @@ import com.premis.batch.admin.BatchRunRepository;
 import com.premis.batch.admin.BatchRunStatus;
 import com.premis.domain.building.repository.BuildingRepository;
 import com.premis.domain.noi.entity.MonthClose;
+import com.premis.domain.noi.entity.MonthCloseStatus;
 import com.premis.domain.noi.repository.BuildingMonthKpiRepository;
 import com.premis.domain.noi.repository.MonthCloseRepository;
 import com.premis.global.exception.BusinessException;
@@ -30,6 +31,21 @@ public class MonthCloseService {
     private final BuildingMonthKpiRepository buildingMonthKpiRepository;
     private final MonthCloseRepository monthCloseRepository;
     private final BatchRunRepository batchRunRepository;
+
+    //확정된 월이거나 월마감 배치가 실행 중이면 재계산할 수 없다.
+    @Transactional(readOnly = true)
+    public void validateRecalculable(YearMonth targetMonth) {
+        var month = targetMonth.atDay(1);
+
+        var monthClose = monthCloseRepository.findById(month).orElse(null);
+        if (monthClose != null && monthClose.getStatus() == MonthCloseStatus.LOCKED){
+            throw new BusinessException(ErrorCode.MONTH_CLOSE_LOCKED);
+        }
+
+        if (batchRunRepository.existsByJobTypeAndStatus(BatchJobType.MONTH_CLOSE, BatchRunStatus.RUNNING)){
+            throw new BusinessException(ErrorCode.BATCH_ALREADY_RUNNING);
+        }
+    }
 
     //집계를 시작하기 전에 해당월의 마감 정보가 없으면 만든다.
     @Transactional

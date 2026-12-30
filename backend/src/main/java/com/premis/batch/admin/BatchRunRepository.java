@@ -10,4 +10,7 @@ import java.util.Optional;
 public interface BatchRunRepository extends JpaRepository<BatchRun, Long> {
     Optional<BatchRun>
     findTopByJobTypeAndTargetMonthOrderByIdDesc(BatchJobType jobType, LocalDate targetMonth);
+
+    boolean
+    existsByJobTypeAndStatus(BatchJobType jobType, BatchRunStatus status);
 }
