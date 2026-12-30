@@ -2,11 +2,13 @@ package com.premis.batch.job;
 
 /*
  * 1229_김주형_월 청구 Job을 실행하고 결과를 배치 실행 이력에 저장
+ * 1230_김주형_이력 시작과 Job 실행을 나눔
  */
 
 import com.premis.batch.admin.BatchJobType;
 import com.premis.batch.admin.BatchRun;
 import com.premis.batch.admin.BatchRunRepository;
+import com.premis.batch.admin.BatchRunService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.BatchStatus;
@@ -26,21 +28,26 @@ import java.time.YearMonth;
 @RequiredArgsConstructor
 public class MonthlyBillingJobRunner {
 
+    private final BatchRunService batchRunService;
     private final BatchRunRepository batchRunRepository;
     private final JobOperator jobOperator;
     private final Job monthlyBillingJob;
 
     // 실행 기록을 남기면서 한 달치를 청구한다. triggeredBy는 수동으로 실행한 사용자이고, 자동이면 null
     public BatchRun run(YearMonth month, Long triggeredBy) {
-        BatchRun batchRun = batchRunRepository.save(
-                BatchRun.start(BatchJobType.MONTHLY_BILLING, month, triggeredBy));
+        return execute(batchRunService.start(BatchJobType.MONTHLY_BILLING, month, triggeredBy));
+    }
+
+    // 이미 시작한 이력으로 청구하고 결과를 이력에 적는다
+    public BatchRun execute(BatchRun batchRun) {
+        YearMonth month = YearMonth.from(batchRun.getTargetMonth());
         JobParameters params = new JobParametersBuilder()
                 .addLong("batchRunId", batchRun.getId())
                 .addString("targetMonth", month.toString())
                 .toJobParameters();
         try {
             recordResult(batchRun, jobOperator.start(monthlyBillingJob, params));
-        } catch (JobExecutionException e) {
+        } catch (JobExecutionException | RuntimeException e) {
             log.error("월 청구를 실행하지 못함: month={}", month, e);
             batchRun.fail("월 청구를 실행하지 못했습니다. " + e.getMessage());
         }
