@@ -3,8 +3,11 @@ package com.premis.batch.job;
 /*
  1229_김암_월마감 실행 결과가 배치 실행 이력에 저장되는지 검증하는 테스트 구현
  1230_김암_배치를 뒤에서 실행하고 바로 돌아오는지 검증 추가
+ 1230_김암_실행 중이면 거절하고 멈춘 이력은 닫고 시작하는지 검증 추가
  */
 
+import com.premis.batch.admin.BatchJobType;
+import com.premis.batch.admin.BatchRun;
 import com.premis.batch.admin.BatchRunRepository;
 import com.premis.batch.admin.BatchRunStatus;
 import com.premis.domain.noi.entity.BuildingMonthKpi;
@@ -12,13 +15,16 @@ import com.premis.domain.noi.service.MonthCloseService;
 import com.premis.domain.noi.service.NoiService;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -52,6 +58,12 @@ class MonthCloseJobRunnerTest {
 
     @MockitoBean
     private MonthCloseService monthCloseService;
+
+    // 앞 테스트가 남긴 실행 중 이력이 다음 테스트를 막지 않도록 비운다.
+    @BeforeEach
+    void setUp() {
+        batchRunRepository.deleteAll();
+    }
 
     // 집계가 끝나면 성공 상태와 집계한 건물 수가 이력에 저장된다.
     @Test
@@ -118,6 +130,38 @@ class MonthCloseJobRunnerTest {
                 .isInstanceOf(BusinessException.class);
 
         assertThat(batchRunRepository.count()).isEqualTo(before);
+    }
+
+    // 월마감이 아직 실행 중이면 새로 시작하지 않고 거절한다.
+    @Test
+    void startIsRejectedWhileRunning() {
+        saveRunningStartedAt(OffsetDateTime.now().minusMinutes(10));
+        var before = batchRunRepository.count();
+
+        assertThatThrownBy(() -> monthCloseJobRunner.start(MONTH, null))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BATCH_ALREADY_RUNNING));
+
+        assertThat(batchRunRepository.count()).isEqualTo(before);
+    }
+
+    // 서버가 꺼져 1시간 넘게 실행 중으로 남은 이력은 실패로 닫고 새로 시작한다.
+    @Test
+    void startClosesStoppedRunAndRunsAgain() {
+        var stoppedId = saveRunningStartedAt(OffsetDateTime.now().minusHours(2));
+
+        var id = monthCloseJobRunner.start(MONTH, null).getId();
+
+        assertThat(statusOf(stoppedId)).isEqualTo(BatchRunStatus.FAILED);
+        await().atMost(5, TimeUnit.SECONDS)
+                .untilAsserted(() -> assertThat(statusOf(id)).isEqualTo(BatchRunStatus.SUCCESS));
+    }
+
+    // 지정한 시각에 시작해 아직 실행 중인 월마감 이력을 남긴다.
+    private Long saveRunningStartedAt(OffsetDateTime startedAt) {
+        var run = BatchRun.start(BatchJobType.MONTH_CLOSE, MONTH, null);
+        ReflectionTestUtils.setField(run, "startedAt", startedAt);
+        return batchRunRepository.save(run).getId();
     }
 
     private BatchRunStatus statusOf(Long id) {

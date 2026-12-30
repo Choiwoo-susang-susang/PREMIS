@@ -109,17 +109,6 @@ class MonthCloseServiceTest {
                         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MONTH_CLOSE_LOCKED));
     }
 
-    // 월마감 배치가 이미 실행 중이면 재계산할 수 없다.
-    @Test
-    void rejectsRecalculateWhenBatchIsRunning() {
-        when(batchRunRepository.existsByJobTypeAndStatus(BatchJobType.MONTH_CLOSE, BatchRunStatus.RUNNING))
-                .thenReturn(true);
-
-        assertThatThrownBy(() -> monthCloseService.validateRecalculable(targetMonth))
-                .isInstanceOfSatisfying(BusinessException.class, e ->
-                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BATCH_ALREADY_RUNNING));
-    }
-
     // 집계가 끝난 월을 검토 중으로 바꾸고 배치 실행을 연결한다.
     @Test
     void reviewsMonthClose() {

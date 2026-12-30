@@ -32,7 +32,7 @@ public class MonthCloseService {
     private final MonthCloseRepository monthCloseRepository;
     private final BatchRunRepository batchRunRepository;
 
-    //확정된 월이거나 월마감 배치가 실행 중이면 재계산할 수 없다.
+    // 확정된 월은 재계산할 수없다. 실행 중인 배치는 BatchRunService가 확인한다.
     @Transactional(readOnly = true)
     public void validateRecalculable(YearMonth targetMonth) {
         var month = targetMonth.atDay(1);
@@ -42,9 +42,6 @@ public class MonthCloseService {
             throw new BusinessException(ErrorCode.MONTH_CLOSE_LOCKED);
         }
 
-        if (batchRunRepository.existsByJobTypeAndStatus(BatchJobType.MONTH_CLOSE, BatchRunStatus.RUNNING)){
-            throw new BusinessException(ErrorCode.BATCH_ALREADY_RUNNING);
-        }
     }
 
     //집계를 시작하기 전에 해당월의 마감 정보가 없으면 만든다.

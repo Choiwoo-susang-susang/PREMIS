@@ -1,11 +1,13 @@
 package com.premis.batch.job;
 /*
 *  1229_김암_월마감 Job을 실행하고 성공·실패 결과를 배치 실행 이력에 저장하는 서비스 구현
+*  1230_김암_멈춘 실행 기록을 정리하고 시작하도록 변경
 * */
 
 import com.premis.batch.admin.BatchJobType;
 import com.premis.batch.admin.BatchRun;
 import com.premis.batch.admin.BatchRunRepository;
+import com.premis.batch.admin.BatchRunService;
 import com.premis.domain.noi.service.MonthCloseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.batch.core.BatchStatus;
@@ -28,6 +30,7 @@ public class MonthCloseJobRunner {
     private final Job monthCloseJob;
     private final MonthCloseService monthCloseService;
     private final TaskExecutor applicationTaskExecutor;
+    private final BatchRunService batchRunService;
 
     // 재계산할 수 있는지 확인하고, 배치는 뒤에서 실행한 채로 바로 돌아온다.
     public BatchRun start(
@@ -54,8 +57,8 @@ public class MonthCloseJobRunner {
 
     // 실행 중 상태로 이력을 저장한다.
     private BatchRun saveRunning(YearMonth targetMonth, Long triggeredBy){
-        return batchRunRepository.
-                save(BatchRun.start(BatchJobType.MONTH_CLOSE, targetMonth, triggeredBy));
+        return batchRunService
+                .start(BatchJobType.MONTH_CLOSE, targetMonth, triggeredBy);
     }
 
     // 배치를 실행하고 결과를 이력에 저장한다.
