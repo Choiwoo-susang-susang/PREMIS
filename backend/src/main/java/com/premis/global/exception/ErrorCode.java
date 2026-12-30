@@ -12,6 +12,7 @@ package com.premis.global.exception;
  * 1224_김암_NOI 조회 및 월마감 관련 오류 코드 추가
  * 1225_백종민_알림함 관련 오류코드 추가
  * 1229_김암_월마감 오류 코드 추가
+ * 1230_김주형_배치 실행 오류 코드 추가
  * 1230_김암_실행중 배치 오류 코드 추가
  */
 
@@ -90,6 +91,10 @@ public enum ErrorCode {
     // 알림 오류 코드
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
     NOT_NOTIFICATION_RECIPIENT(HttpStatus.FORBIDDEN, "본인이 받은 알림만 읽음으로 바꿀 수 있습니다."),
+
+    // 배치 실행 오류 코드
+    BATCH_NOT_SUPPORTED(HttpStatus.BAD_REQUEST, "아직 직접 실행할 수 없는 배치입니다."),
+    BATCH_RUN_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 배치 실행 이력을 찾을 수 없습니다."),
 
     // NOI 및 월마감 오류 코드
     INVALID_MONTH_RANGE(HttpStatus.BAD_REQUEST, "시작 월은 종료 월보다 늦을 수 없습니다."),
