@@ -1,12 +1,13 @@
 /*
  * 1230_백종민_결재 내용을 보고 승인, 반려, 기각하는 결재 상세 화면 추가
+ * 1230_백종민_반려된 결재를 고쳐서 다시 올리는 버튼 추가
  */
 
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { ApprovalDetail } from '../../../types/approval'
 import type { Role } from '../../../types/auth'
-import { canProcessApproval } from '../../../constants/permissions'
+import { canManageContract, canProcessApproval } from '../../../constants/permissions'
 import { approvalKind, approvalStatusLabels } from '../../../constants/status'
 import { useAuth } from '../../../hooks/useAuth'
 import { formatWon } from '../../../utils/format'
@@ -14,6 +15,7 @@ import { getApproval, getContractDeposit } from '../api'
 import ApprovalHistory from '../components/ApprovalHistory'
 import ConditionTable from '../components/ConditionTable'
 import DecisionForm from '../components/DecisionForm'
+import ResubmitForm from '../components/ResubmitForm'
 
 // key를 주면 다른 결재로 옮길 때 화면을 처음부터 새로 그린다
 export default function ApprovalDetailPage() {
@@ -27,6 +29,8 @@ function ApprovalView({ approvalId, role }: { approvalId: string, role: Role }) 
   const [detail, setDetail] = useState<ApprovalDetail | null>(null)
   const [deposit, setDeposit] = useState<number | null>(null)
   const [message, setMessage] = useState('')
+  const [editing, setEditing] = useState(false)
+  const navigate = useNavigate()
 
   useEffect(() => {
     let active = true
@@ -55,6 +59,17 @@ function ApprovalView({ approvalId, role }: { approvalId: string, role: Role }) 
           <h3>이력</h3>
           <ApprovalHistory events={detail.events} />
           {canDecide(detail, role) && <DecisionForm detail={detail} onDecided={setDetail} />}
+          {canResubmit(detail, role) && !editing && (
+            <button type="button" onClick={() => setEditing(true)}>고쳐서 다시 올리기</button>
+          )}
+          {editing && detail.after && (
+            <ResubmitForm
+              detail={detail}
+              condition={detail.after}
+              contractDeposit={deposit}
+              onResubmitted={(newId) => navigate(`/approvals/${newId}`)}
+            />
+          )}
         </>
       )}
     </>
@@ -87,4 +102,9 @@ async function loadAll(approvalId: string) {
 
 function canDecide(detail: ApprovalDetail, role: Role): boolean {
   return detail.status === 'PENDING' && canProcessApproval(role)
+}
+
+// 월간 보고서는 월마감에서 다시 만들므로 여기서 다시 올리지 않는다
+function canResubmit(detail: ApprovalDetail, role: Role): boolean {
+  return detail.status === 'REJECTED' && detail.type !== 'REPORT' && canManageContract(role)
 }
