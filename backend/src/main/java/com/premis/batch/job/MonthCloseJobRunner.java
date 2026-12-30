@@ -44,6 +44,7 @@ public class MonthCloseJobRunner {
 
         return batchRun;
     }
+
     public BatchRun run(
             YearMonth targetMonth,
             Long triggeredBy
