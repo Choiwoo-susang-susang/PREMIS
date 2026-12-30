@@ -34,6 +34,9 @@ public enum ErrorCode {
     DUPLICATE_UNIT_NO(HttpStatus.CONFLICT,  "같은 건물에 이미 있는 호실 번호입니다."),
     UNIT_HAS_CONTRACT(HttpStatus.CONFLICT,  "진행 중이거나 시작 전인 계약이 있어 사용을 중지할 수 없습니다."),
 
+    //엑셀 업로드 오류 코드
+    UPLOAD_NOT_FOUND(HttpStatus.NOT_FOUND,"해당 업로드 이력을 찾을 수 없습니다."),
+
     //청구 전표 오류 코드
     INVALID_JOURNAL_AMOUNT(HttpStatus.BAD_REQUEST, "전표 금액은 0보다 커야 합니다."),
     JOURNAL_NOT_BALANCED(HttpStatus.INTERNAL_SERVER_ERROR, "전표의 차변과 대변 합계가 맞지 않아 처리를 취소했습니다."),
