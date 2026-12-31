@@ -15,6 +15,7 @@ package com.premis.global.exception;
  * 1230_김주형_배치 실행 오류 코드 추가
  * 1230_김주형_청구 조회 오류 코드 추가
  * 1230_김암_실행중 배치 오류 코드 추가
+ * 1230_백종민_없는 입금을 찾을 때 쓰는 오류 코드 추가
  */
 
 import org.springframework.http.HttpStatus;
@@ -95,6 +96,9 @@ public enum ErrorCode {
     // 알림 오류 코드
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
     NOT_NOTIFICATION_RECIPIENT(HttpStatus.FORBIDDEN, "본인이 받은 알림만 읽음으로 바꿀 수 있습니다."),
+
+    // 입금 오류 코드
+    DEPOSIT_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 입금을 찾을 수 없습니다."),
 
     // 청구 오류 코드
     INVOICE_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 청구를 찾을 수 없습니다."),
