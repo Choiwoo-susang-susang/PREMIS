@@ -16,8 +16,8 @@ import com.premis.domain.noi.repository.MonthlyKpiAggregationRepository.Category
 import com.premis.domain.noi.repository.NoiDriverItemRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.poi.hssf.record.chart.PlotGrowthRecord;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.YearMonth;
@@ -97,20 +97,20 @@ public class NoiDriverService {
                 noiDriverCalculator.contractItems(kpiId, findMonthIncomes(buildingId, previousMonth), findMonthIncomes(buildingId, currentMonth))
         );
         items.addAll(
-        noiDriverCalculator.expenseItems(kpiId,
-                findMonthExpenses(buildingId, previousMonth),
-                findMonthExpenses(buildingId, currentMonth))
+                noiDriverCalculator.expenseItems(kpiId,
+                        findMonthExpenses(buildingId, previousMonth),
+                        findMonthExpenses(buildingId, currentMonth))
         );
 
         var otherIncomeChange = current.getOtherIncome().subtract(previous.getOtherIncome());
-        if (otherIncomeChange.signum() != 0){
+        if (otherIncomeChange.signum() != 0) {
             items.add(NoiDriverItem.ofOtherIncome(kpiId, otherIncomeChange));
         }
         return items;
     }
 
     // 건물 하나의 원인을 저장한다. 원인 합계가 NOI증감과 다르면 저장하지 않고 오류를 남긴다.
-    private void saveDrivers(BuildingMonthKpi current){
+    private void saveDrivers(BuildingMonthKpi current) {
         noiDriverItemRepository.deleteByKpiId(current.getId());
         if (!current.getComparable()) {
             return;
@@ -118,8 +118,8 @@ public class NoiDriverService {
 
         var previous = buildingMonthKpiRepository.findByBuildingIdAndMonth(current.getBuildingId(), current.getMonth().minusMonths(1)).orElseThrow();
         var items = createItems(current, previous);
-        var total = items.stream().map(NoiDriverItem::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
-        if (total.compareTo(current.getNoiChange())!=0){
+        var total = items.stream().map(NoiDriverItem::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (total.compareTo(current.getNoiChange()) != 0) {
             log.error("NOI 원인 합계가 총 증감과 다릅니다. 건물={}, 월={}, 원인합계={}, 총증감={}",
                     current.getBuildingId(),
                     current.getMonth(),
@@ -130,5 +130,10 @@ public class NoiDriverService {
         noiDriverItemRepository.saveAll(items);
     }
 
-
+    // 해당 월 모든 건물의 원인을 저장한다.
+    @Transactional
+    public void saveAllDrivers(YearMonth targetMonth) {
+        buildingMonthKpiRepository.findAllByMonth(targetMonth.atDay(1))
+                .forEach(this::saveDrivers);
+    }
 }

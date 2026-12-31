@@ -1,10 +1,12 @@
 /*
  1229_김암_대상 월의 건물별 KPI를 집계하고 저장하는 월마감 배치 Job과 Step 구현
+ 1231_김암_NOI 변동 원인 저장 STEP추가
  */
 
 package com.premis.batch.job;
 
 import com.premis.domain.noi.service.MonthCloseService;
+import com.premis.domain.noi.service.NoiDriverService;
 import com.premis.domain.noi.service.NoiService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.job.Job;
@@ -27,11 +29,13 @@ public class MonthCloseJobConfig {
             JobRepository jobRepository,
             Step monthClosePrepareStep,
             Step monthCloseStep,
-            Step monthCloseReviewStep
-    ){
+            Step monthCloseReviewStep,
+            Step monthCloseDriverStep
+    ) {
         return new JobBuilder("monthCloseJob", jobRepository)
                 .start(monthClosePrepareStep)
                 .next(monthCloseStep)
+                .next(monthCloseDriverStep)
                 .next(monthCloseReviewStep)
                 .build();
     }
@@ -82,10 +86,26 @@ public class MonthCloseJobConfig {
                 {
                     var params = chunkContext.getStepContext()
                             .getJobParameters();
-                    var month = (String)params.get("targetMonth");
+                    var month = (String) params.get("targetMonth");
                     var targetMonth = YearMonth.parse(month);
                     var batchRunId = (Long) params.get("batchRunId");
                     monthCloseService.reviewMonthClose(targetMonth, batchRunId);
+                    return RepeatStatus.FINISHED;
+                })
+                .build();
+    }
+
+    @Bean
+    public Step monthCloseDriverStep(
+            JobRepository jobRepository,
+            NoiDriverService noiDriverService
+    ) {
+        return new StepBuilder("monthCloseDriverStep", jobRepository)
+                .tasklet((contribution, chunkContext) -> {
+                    var params = chunkContext.getStepContext()
+                            .getJobParameters();
+                    var targetMonth = YearMonth.parse((String) params.get("targetMonth"));
+                    noiDriverService.saveAllDrivers(targetMonth);
                     return RepeatStatus.FINISHED;
                 })
                 .build();
