@@ -1,13 +1,19 @@
 package com.premis.domain.noi.repository;
 
+/*
+ * 1222_김암_월별 수입, 운영비, 임대인 지급액, 공실 집계 쿼리 구현
+ * 1223_김암_운영비와 임대인 지급액 등록 여부 조회 추가
+ * 1226_김암_만실 수입, 공실 손실, 목표 임대료 미입력 호실 집계 추가
+ * 1231_김암_계약별 수입과 항목별 운영비 조회 추가
+ */
+
 import com.premis.domain.noi.entity.BuildingMonthKpi;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.security.core.parameters.P;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 // 월별 KPI 계산에 필요한 수입, 비용, 호실 현황을 여러 테이블에서 집계하는 저장소다.
 public interface MonthlyKpiAggregationRepository
@@ -20,7 +26,7 @@ public interface MonthlyKpiAggregationRepository
                                 THEN il.supply_amount else 0 end), 0) AS rentIncome,
                     COALESCE(SUM (CASE when il.line_type = 'MGMT'
                                 then il.supply_amount else 0 end ),0) AS mgmtIncome
-
+            
             FROM app.invoice_line il
             JOIN app.invoice i on i.id = il.invoice_id
             JOIN app.contract c ON c.id = i.contract_id
@@ -180,8 +186,48 @@ public interface MonthlyKpiAggregationRepository
                   )
             )
             """, nativeQuery = true
-   )
-   boolean existsMonthlyLeasePayment(
+    )
+    boolean existsMonthlyLeasePayment(
+            @Param("buildingId") Long buildingId,
+            @Param("month") LocalDate month
+    );
+
+    // 해당 월 수입을 계약별로 나눠 더한다. 합치면 findMonthlyIncome과 같아야한다.
+    @Query(value = """
+            SELECT
+                    c.id as contractId,
+                    COALESCE(SUM (CASE when il.line_type = 'RENT'
+                                THEN il.supply_amount else 0 end), 0) AS rent,
+                    COALESCE(SUM (CASE when il.line_type = 'MGMT'
+                                then il.supply_amount else 0 end ),0) AS mgmtFee
+            
+            FROM app.invoice_line il
+            JOIN app.invoice i on i.id = il.invoice_id
+            JOIN app.contract c ON c.id = i.contract_id
+            join app.unit u on u.id = c.unit_id
+            WHERE u.building_id = :buildingId
+            AND il.service_month = :month
+            AND i.status <> 'CANCELLED'
+                        GROUP BY c.id
+            """, nativeQuery = true)
+    List<ContractIncomeProjection> findContractIncomes(
+            @Param("buildingId") Long buildingId,
+            @Param("month") LocalDate month
+    );
+
+    // 해당 월 운영비를 항목별로 나눠 더한다. 합치면 findMonthlyOperatingExpense와 같아야한다.
+    @Query(value = """
+            SELECT e.category_id AS categoryId, sum(e.amount) AS amount
+            FROM app.expense_entry e
+            JOIN app.expense_category ec ON ec.id = e.category_id
+            WHERE e.building_id = :buildingId
+              AND e.expense_month = :month
+              AND e.status = 'ACTIVE'
+              AND ec.is_capex = false
+              AND ec.is_lease_payment = false
+                        group by e.category_id
+            """, nativeQuery = true)
+    List<CategoryExpenseProjection> findCategoryExpense(
             @Param("buildingId") Long buildingId,
             @Param("month") LocalDate month
     );
@@ -192,4 +238,20 @@ public interface MonthlyKpiAggregationRepository
 
         BigDecimal getMgmtIncome();
     }
+
+    // findContractIncomes의 결과를 담는다. 쿼리의 별칭과 getter 이름이 맞아야 한다.
+    interface ContractIncomeProjection {
+        Long getContractId();
+
+        BigDecimal getRent();
+
+        BigDecimal getMgmtFee();
+    }
+
+    interface CategoryExpenseProjection {
+        Long getCategoryId();
+
+        BigDecimal getAmount();
+    }
 }
+
