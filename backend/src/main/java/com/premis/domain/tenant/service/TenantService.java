@@ -2,6 +2,7 @@ package com.premis.domain.tenant.service;
 
 /*
  * 1222_김주형_임차인 등록·조회·수정·사용 중지 생성
+ * 0102_김주형_연락처·계좌 저장, 역할별로 가려서 조회 추가
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
@@ -16,6 +17,7 @@ import com.premis.domain.tenant.repository.TenantRepository;
 import com.premis.global.common.PageResponse;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
+import com.premis.global.security.Role;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,9 +40,9 @@ public class TenantService {
                 .map(TenantResponse::from));
     }
 
-    public TenantDetailResponse getTenant(Long tenantId) {
+    public TenantDetailResponse getTenant(Long tenantId, Role role) {
         Tenant tenant = findTenant(tenantId);
-        return TenantDetailResponse.of(tenant, contractPeriodService.findTenantContracts(tenantId));
+        return TenantDetailResponse.of(tenant, contractPeriodService.findTenantContracts(tenantId), role);
     }
 
     @Transactional
@@ -50,8 +52,9 @@ public class TenantService {
         if (bizNo != null && tenantRepository.existsByBizNo(bizNo)) {
             throw new BusinessException(ErrorCode.DUPLICATE_BIZ_NO);
         }
-        Tenant tenant = tenantRepository.save(
-                new Tenant(request.companyName().trim(), blankToNull(request.representative()), bizNo));
+        Tenant tenant = new Tenant(request.companyName().trim(), blankToNull(request.representative()), bizNo);
+        tenant.changeContact(blankToNull(request.phone()), blankToNull(request.account()));
+        tenantRepository.save(tenant);
         return new TenantCreateResponse(tenant.getId(), tenant.getTenantCode());
     }
 
@@ -63,6 +66,10 @@ public class TenantService {
             throw new BusinessException(ErrorCode.DUPLICATE_BIZ_NO);
         }
         tenant.update(request.companyName().trim(), blankToNull(request.representative()), bizNo);
+        // PM에게는 계좌가 가려져 보이므로, 보내지 않은 값은 지우지 않고 기존 값을 유지한다
+        tenant.changeContact(
+                request.phone() == null ? tenant.getPhone() : blankToNull(request.phone()),
+                request.account() == null ? tenant.getAccount() : blankToNull(request.account()));
         return new IdResponse(tenantId);
     }
 
