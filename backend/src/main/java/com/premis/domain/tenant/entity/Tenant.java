@@ -3,10 +3,13 @@ package com.premis.domain.tenant.entity;
 /*
  * 1222_김주형_임차인 엔티티 생성 (호실 상세의 임차인 이름 표시용)
  * 1222_김주형_임차인 코드·사업자번호·대표자·사용 여부 추가
+ * 0102_김주형_연락처·계좌 추가 (암호화 저장)
  */
 
 import com.premis.global.common.BaseEntity;
+import com.premis.global.crypto.EncryptedStringConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -15,9 +18,11 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Generated;
 
-// 연락처·계좌(phone_enc, account_enc)는 암호화 기능이 생기면 추가한다
+// 바뀐 칸만 UPDATE 한다. 복호화하지 못한 연락처·계좌의 암호문을 덮어쓰지 않기 위해서다
+@DynamicUpdate
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
@@ -42,6 +47,14 @@ public class Tenant extends BaseEntity {
     @Column(length = 50)
     private String representative;
 
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "phone_enc")
+    private String phone;
+
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "account_enc")
+    private String account;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
@@ -53,6 +66,11 @@ public class Tenant extends BaseEntity {
         this.companyName = companyName;
         this.representative = representative;
         this.bizNo = bizNo;
+    }
+
+    public void changeContact(String phone, String account) {
+        this.phone = phone;
+        this.account = account;
     }
 
     public void changeActive(boolean active) {
