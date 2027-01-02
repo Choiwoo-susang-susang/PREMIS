@@ -21,6 +21,9 @@ server:
     max-swallow-size: 100MB
 
 premis:
+  # 연락처·계좌 암호화 키 (32바이트를 Base64로 적은 값). 키를 잃어버리면 저장한 값을 풀 수 없다
+  crypto:
+    key: ${CRYPTO_KEY:}
   storage:
     root: ${STORAGE_ROOT:./uploads}
   cors:
