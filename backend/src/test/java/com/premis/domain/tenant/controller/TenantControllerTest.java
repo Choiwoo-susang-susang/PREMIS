@@ -2,6 +2,7 @@ package com.premis.domain.tenant.controller;
 
 /*
  * 1222_김주형_임차인 API 입력 검사와 응답 형식 테스트 생성
+ * 0102_김주형_연락처·계좌 입력 검사와 역할 전달 테스트 추가
  */
 
 import com.premis.domain.building.dto.ActiveResponse;
@@ -12,6 +13,7 @@ import com.premis.global.common.PageResponse;
 import com.premis.global.config.CorsConfig;
 import com.premis.global.exception.BusinessException;
 import com.premis.global.exception.ErrorCode;
+import com.premis.global.security.Role;
 import com.premis.global.security.SecurityConfig;
 import com.premis.global.security.SecurityErrorHandler;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +31,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -54,7 +57,7 @@ class TenantControllerTest {
     @DisplayName("임차인 목록은 조건이 없으면 첫 페이지 20건을 돌려준다")
     void returnsTenants() throws Exception {
         when(tenantService.getTenants(null, null, 0, 20)).thenReturn(new PageResponse<>(
-                List.of(new TenantResponse(1L, "T00001", "푸른소프트", true)), 0, 20, 1, 1));
+                List.of(new TenantResponse(1L, "T00001", "푸른소프트", "***-****-1234", true)), 0, 20, 1, 1));
 
         mockMvc.perform(get("/api/tenants").with(role("EXECUTIVE")))
                 .andExpect(status().isOk())
@@ -105,7 +108,7 @@ class TenantControllerTest {
     @Test
     @DisplayName("없는 임차인을 조회하면 404를 돌려준다")
     void returnsNotFound() throws Exception {
-        when(tenantService.getTenant(99L)).thenThrow(new BusinessException(ErrorCode.TENANT_NOT_FOUND));
+        when(tenantService.getTenant(99L, Role.PM)).thenThrow(new BusinessException(ErrorCode.TENANT_NOT_FOUND));
 
         mockMvc.perform(get("/api/tenants/99").with(role("PM")))
                 .andExpect(status().isNotFound())
@@ -118,6 +121,29 @@ class TenantControllerTest {
         mockMvc.perform(post("/api/tenants").with(role("ACCOUNTANT")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"companyName\":\"푸른소프트\"}"))
                 .andExpect(status().isForbidden());
+        verifyNoInteractions(tenantService);
+    }
+
+    @Test
+    @DisplayName("임차인 상세는 로그인한 사람의 역할로 조회한다")
+    void passesRole() throws Exception {
+        for (Role role : new Role[]{Role.EXECUTIVE, Role.PM, Role.ACCOUNTANT}) {
+            mockMvc.perform(get("/api/tenants/1").with(role(role.name()))).andExpect(status().isOk());
+            verify(tenantService).getTenant(1L, role);
+        }
+    }
+
+    @Test
+    @DisplayName("연락처 형식이 틀리거나 가려진 값을 그대로 보내면 400을 돌려준다")
+    void rejectsMaskedContact() throws Exception {
+        for (String account : new String[]{"우리은행 ****-***-**3456", "확인 불가"}) {
+            mockMvc.perform(post("/api/tenants").with(role("PM")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"companyName\":\"푸른소프트\",\"phone\":\"***-****-1234\",\"account\":\""
+                                    + account + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.data.phone").exists())
+                    .andExpect(jsonPath("$.data.account").exists());
+        }
         verifyNoInteractions(tenantService);
     }
 
